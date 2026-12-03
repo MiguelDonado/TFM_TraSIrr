@@ -1,0 +1,51 @@
+# When a new version tag is pushed (v1.1.0, ...), publishes its Docker image
+# Jobs:
+#   build-image: builds the image and pushes it to Docker Hub as thesis-app:v1.1.0
+#   big-simulation: runs the big simulation inside that new image
+#   publish-latest: if the results are right, that image is also the new "latest"
+
+# The images I push they go in the same repository on Docker Hub (migueldonado/thesis-app), as different tags
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: migueldonado/thesis-app
+
+jobs:
+  build-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          username: migueldonado
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # github.ref_name is the name of the tag (v1.1.0)
+      - run: docker build -t "$IMAGE:${{ github.ref_name }}" .
+      - run: docker push "$IMAGE:${{ github.ref_name }}"
+
+  big-simulation:
+    needs: build-image
+    # Reuse the other workflow, with the new image
+    uses: ./.github/workflows/big-simulation.yml
+    with:
+      image_tag: ${{ github.ref_name }}
+
+  publish-latest:
+    needs: big-simulation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          username: migueldonado
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # Same image, with a second name
+      - run: docker pull "$IMAGE:${{ github.ref_name }}"
+      - run: docker tag "$IMAGE:${{ github.ref_name }}" "$IMAGE:latest"
+      - run: docker push "$IMAGE:latest"
