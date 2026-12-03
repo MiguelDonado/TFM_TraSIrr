@@ -10,12 +10,8 @@ the project. This module pins two storage locations:
   Artifact store      — file system directory at mlruns/mlruns/
                         stores files (artifacts) (parquet, JSON, plots)
 
-Runs are grouped under the experiment named "Thesis" if no environment variable
-is set when executing the program or under the value of the environment variable
-MLFLOW_EXPERIMENT_NAME.
+Runs are grouped under the experiment named "Thesis".
 """
-
-import os
 
 import mlflow
 
@@ -40,11 +36,7 @@ def set_up_mlflow():
     2. Specify which experiment this run belongs to
     """
 
-    # Two behaviours:
-    # 1. No environment variable: Uses "Thesis"
-    # 2. Environment variable: Uses whatever name we set when passing the environment variable
-    # e.g. MLFLOW_EXPERIMENT_NAME=api-test python src/main.py <config.yaml>
-    experiment_name = os.environ.get("MLFLOW_EXPERIMENT_NAME","Thesis")
+    experiment_name = "Thesis"
 
     # 1. Set location backend db
     set_tracking_uri()
