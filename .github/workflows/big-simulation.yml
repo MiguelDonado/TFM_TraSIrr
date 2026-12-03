@@ -1,0 +1,29 @@
+# Checks that a full-size simulation (RQ1, seed 8, 2000 agents) still gives the same results
+name: Big simulation
+
+on:
+  # Every new version tag (v1.0.0, v1.1.0, ...)
+  push:
+    tags: ["v*"]
+  # Button in the Actions tab to run it manually
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  big-simulation:
+    runs-on: ubuntu-latest
+    # Stop it if it gets stuck
+    timeout-minutes: 60
+    # How it works:
+    # 1. Pulls the image
+    # 2. Starts the container with a folder of the machine mounted
+    # 3. Runs your step one by one inside that same container
+    container: migueldonado/thesis-app:latest
+    steps:
+      - uses: actions/checkout@v7
+      # Explained in tests.yml
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pip install -r requirements.txt
+      - run: python tests/simulation/check_simulation.py big

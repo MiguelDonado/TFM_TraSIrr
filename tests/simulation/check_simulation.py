@@ -1,7 +1,7 @@
 """
-Runs a small simulation (config.yaml) and checks that the results don't change.
+Runs a small/big simulation (config.yaml) and checks that the results don't change.
 
-Usage: python tests/simulation/small_simulation.py
+Usage: python tests/simulation/check_simulation.py small|big
 If the model changes on purpose, update the EXPECTED values.
 """
 import subprocess
@@ -15,12 +15,18 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from config.paths import BM_DUE_PATHS
 
-EXPECTED_EPISODES = 91
-EXPECTED_RGAP_PCT = -1.84031
+# Expected results of each simulation
+EXPECTED = {
+    "small": {"episodes": 91, "rgap_pct": -1.84031},
+    "big": {"episodes": 80, "rgap_pct": 2.70757},
+}
+
+name = sys.argv[1]
+expected = EXPECTED[name]
 
 # 1. Run the simulation (check=True: fail if it crashes)
 subprocess.run(
-    [sys.executable, "src/main.py", "tests/simulation/config.yaml"], cwd=ROOT, check=True
+    [sys.executable, "src/main.py", f"tests/simulation/{name}.yaml"], cwd=ROOT, check=True
 )
 
 # 2. Get the results of the last episode
@@ -29,9 +35,9 @@ episodes = int(last["episode"])
 rgap_pct = round(last["rgap"], 5)
 
 # 3. Compare them with the expected ones
-print(f"Episodes: {episodes} (expected {EXPECTED_EPISODES})")
-print(f"R-gap %:  {rgap_pct} (expected {EXPECTED_RGAP_PCT})")
-if episodes != EXPECTED_EPISODES or rgap_pct != EXPECTED_RGAP_PCT:
+print(f"Episodes: {episodes} (expected {expected["episodes"]})")
+print(f"R-gap %:  {rgap_pct} (expected {expected["rgap_pct"]})")
+if episodes != expected["episodes"] or rgap_pct != expected["rgap_pct"]:
     # It produces an exit code 1. 
     # Github looks at that code, and mark the test as failed
     sys.exit("FAIL: the results changed")

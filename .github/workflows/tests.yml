@@ -20,7 +20,7 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      code: ${{ steps.filter.outputs.code }}  # True if some relevant file changed
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -85,4 +85,4 @@ jobs:
       - run: pip install -r requirements.txt
 
       # 4. Run the simulation and check the results
-      - run: python tests/simulation/small_simulation.py
+      - run: python tests/simulation/check_simulation.py small
