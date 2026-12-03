@@ -4,21 +4,40 @@
 #   small-simulation: a small simulation still gives the same results
 name: Tests
 
-# Run on every pull request to main, except if only these files changed
+# Run on every pull request to main
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      # Designs of the research questions (rq1/, rq2/, ...)
-      - "experiments/rq*/**"
 
-# The workflow only needs to read the repo
+# The workflow only needs to read the repo and the files changed in the pull request
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  # Looks at the changed files. If only docs or RQ designs changed, the tests are skipped.
+  # A skipped job counts as passed, so the PR can still be merged
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # "every": read the lines below as "any file, except..."
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!experiments/rq*/**'
+
   golden-test:
+    # Wait for the changes job, and skip this job if no code changed
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       # 1. Download the repo
@@ -37,6 +56,8 @@ jobs:
       - run: python tests/golden/bm_golden.py --verify
 
   small-simulation:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # Run inside my Docker image, which already has SUMO
     container: migueldonado/thesis-app:latest
