@@ -44,7 +44,7 @@ Two modes.
 1) Only when you want to change the reference, e.g. after an intended change to the model
     python tests/golden/bm_golden.py            record the reference (overwrites)
 2) Compares the new results against it.
-    python tests/golden/bm_golden.py --verify   recompute and compare, bit for bit
+    python tests/golden/bm_golden.py --verify   recompute and compare, up to 1e-8
 
 Reference file
 --------------
@@ -190,13 +190,14 @@ def record():
 def verify():
     golden = np.load(GOLDEN_FILE)
     results = run_all()
-    failures = [key for key, value in results.items() if not np.array_equal(value, golden[key], equal_nan = True)]
+    # Different processors can round the last decimals differently, so allow a tiny difference
+    failures = [key for key, value in results.items() if not np.allclose(value, golden[key], rtol=0, atol=1e-8, equal_nan=True)]
     if failures:
         print(f"FAIL: {len(failures)} arrays differ from the golden reference:")
         for key in failures:
             print(f"  {key}")
         sys.exit(1)
-    print(f"OK: all {len(results)} arrays match the golden reference bit for bit")
+    print(f"OK: all {len(results)} arrays match the golden reference (up to 1e-8)")
 
 if __name__ == "__main__":
     verify() if "--verify" in sys.argv else record()
