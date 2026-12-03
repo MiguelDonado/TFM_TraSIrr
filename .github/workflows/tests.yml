@@ -84,5 +84,9 @@ jobs:
       # requirements.txt is the current version.
       - run: pip install -r requirements.txt
 
-      # 4. Run the simulation and check the results
+      # 4. Run a simulation that doesn't converge
+      # It must go first: with the files of another simulation in data/, the crash would be hidden
+      - run: python tests/simulation/check_simulation.py no_convergence
+
+      # 5. Run the simulation and check the results
       - run: python tests/simulation/check_simulation.py small
