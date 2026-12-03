@@ -30,7 +30,7 @@ python src/main.py <config.yaml>
 
 ---
 
-## 2. Run analysis manually
+## 2. Run analysis (R, plots) manually
 See module docstring /home/miguel/6.Projects/Thesis/scripts/run_analysis.py
 
 ## 3. Batch run (grid search, one or more research questions)

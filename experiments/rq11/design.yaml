@@ -108,15 +108,15 @@ grid:
     memory_level:
       - 1.00
     reliability_sensitivity:
-      - 0.00
-      - 5.00
+      #- 0.00
+      #- 5.00
       - 10.00
   randomness:
     seed:
-      - 42
-      - 5
-      - 23
-      - 1999
+      #- 42
+      #- 5
+      #- 23
+      #- 1999
       - 8
   demand:
     n_agents:
