@@ -1,0 +1,26 @@
+# This CI makes sure every file and image the README points to exists in the repo.
+name: README links
+
+# Run on every pull request to main
+on:
+  pull_request:
+    branches: [main]
+
+# The workflow only needs to read the repo
+permissions:
+  contents: read
+
+jobs:
+  check-links:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Download the repo (only tracked files, like someone who clones it)
+      - uses: actions/checkout@v7
+
+      # 2. Check that every file and image linked in the README exists
+      # --offline: only local links, skip websites
+      - uses: lycheeverse/lychee-action@v2.9.0
+        # An action is like a function, and "with" passes it arguments
+        with:
+          args: --offline --no-progress README.md
+          fail: true
