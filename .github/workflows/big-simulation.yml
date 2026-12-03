@@ -2,11 +2,14 @@
 name: Big simulation
 
 on:
-  # Every new version tag (v1.0.0, v1.1.0, ...)
-  push:
-    tags: ["v*"]
   # Button in the Actions tab to run it manually
   workflow_dispatch:
+  # Called by release.yml, which says which image to use
+  workflow_call:
+    inputs:
+      image_tag:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -20,7 +23,7 @@ jobs:
     # 1. Pulls the image
     # 2. Starts the container with a folder of the machine mounted
     # 3. Runs your step one by one inside that same container
-    container: migueldonado/thesis-app:latest
+    container: migueldonado/thesis-app:${{ inputs.image_tag || 'latest' }}
     steps:
       - uses: actions/checkout@v7
       # Explained in tests.yml
