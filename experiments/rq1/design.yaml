@@ -8,14 +8,14 @@ base_config: experiments/base.yaml
 grid:
   randomness:
     seed:
-      - 42
-      - 5
-      - 23
-      - 1999
+      #- 42
+      #- 5
+      #- 23
+      #- 1999
       - 8
   demand:
     n_agents:
-      - 1300
-      - 1550
+      #- 1300
+      #- 1550
       - 2000
       
