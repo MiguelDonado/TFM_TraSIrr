@@ -26,7 +26,7 @@ expected = EXPECTED[name]
 
 # 1. Run the simulation (check=True: fail if it crashes)
 subprocess.run(
-    [sys.executable, "src/main.py", "tests/simulation/{name}.yaml"], cwd=ROOT, check=True
+    [sys.executable, "src/main.py", f"tests/simulation/{name}.yaml"], cwd=ROOT, check=True
 )
 
 # 2. Get the results of the last episode
@@ -35,9 +35,9 @@ episodes = int(last["episode"])
 rgap_pct = round(last["rgap"], 5)
 
 # 3. Compare them with the expected ones
-print(f"Episodes: {episodes} (expected {EXPECTED_EPISODES})")
-print(f"R-gap %:  {rgap_pct} (expected {EXPECTED_RGAP_PCT})")
-if episodes != EXPECTED_EPISODES or rgap_pct != EXPECTED_RGAP_PCT:
+print(f"Episodes: {episodes} (expected {expected["episodes"]})")
+print(f"R-gap %:  {rgap_pct} (expected {expected["rgap_pct"]})")
+if episodes != expected["episodes"] or rgap_pct != expected["rgap_pct"]:
     # It produces an exit code 1. 
     # Github looks at that code, and mark the test as failed
     sys.exit("FAIL: the results changed")
