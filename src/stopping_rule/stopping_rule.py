@@ -60,8 +60,9 @@ def stopping_rule(marl_convergence_dict, episode):
         should_stop, mean_policy_change = _check_bm_marl_convergence(marl_convergence_dict, episode)
         if mean_policy_change:
             marl_convergence_dict["policy_change_history"].append({"episode": episode, "mean_policy_change": mean_policy_change})
-        # Store evolution of convergence criteria
-        if should_stop:
+        # Store evolution of convergence criteria when the training ends
+        # (it converged, or it reached the last episode)
+        if should_stop or episode == config.max_episodes:
             df_policy_change = pd.DataFrame(marl_convergence_dict["policy_change_history"])
             df_policy_change.to_parquet(BM_STATE_PATHS.convergence_metric)
     return should_stop

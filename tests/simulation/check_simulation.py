@@ -19,6 +19,9 @@ from config.paths import BM_DUE_PATHS
 EXPECTED = {
     "small": {"episodes": 91, "rgap_pct": -1.84031},
     "big": {"episodes": 80, "rgap_pct": 2.70757},
+    # In the past I got an error when not converging cuz a file was not created and when logging to MLflow it raised the error of parquet file non existing
+    # Check that now it works (parquet file is created and hence the whole pipeline works)
+    "no_convergence": {"episodes": 30, "rgap_pct":  8.83047}
 }
 
 name = sys.argv[1]
