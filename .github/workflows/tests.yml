@@ -1,0 +1,88 @@
+# This CI makes sure that changes in the code don't break the program.
+# Jobs:
+#   golden-test: the Bush-Mosteller agent still behaves exactly the same
+#   small-simulation: a small simulation still gives the same results
+name: Tests
+
+# Run on every pull request to main
+on:
+  pull_request:
+    branches: [main]
+
+# The workflow only needs to read the repo and the files changed in the pull request
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # Looks at the changed files. If only docs or RQ designs changed, the tests are skipped.
+  # A skipped job counts as passed, so the PR can still be merged
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # "every": read the lines below as "any file, except..."
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!experiments/rq*/**'
+
+  golden-test:
+    # Wait for the changes job, and skip this job if no code changed
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Download the repo
+      - uses: actions/checkout@v7
+
+      # 2. Install Python
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # 3. Install NumPy, the only package this test needs
+      # (same version as in requirements.txt)
+      - run: pip install "$(grep '^numpy==' requirements.txt)"
+
+      # 4. Compare the agent's behavior with the saved reference
+      - run: python tests/golden/bm_golden.py --verify
+
+  small-simulation:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # Run inside my Docker image, which already has SUMO
+    container: migueldonado/thesis-app:latest
+    steps:
+      # 1. Download the repo
+      - uses: actions/checkout@v7
+
+      # Explanation:
+      # When logging the git commit of the run, the container (root) asks git which commit we are, 
+      # and git when its going to answer it sees that the owner of the repo (Github runner) is another user.
+
+      # Example:
+      # 1. GitHub starts a new machine, with its own user called runner.
+      # 2. runner creates an empty folder for your repo, so runner owns it.
+      # 3. Your container starts, and that folder is mounted into it, not copied. It's the same idea as .:/workspace in your docker-compose.yml: the container sees the real folder, with its real owner.
+      # 4. Inside the container you are root. The repo is downloaded into that folder, but the folder itself still belongs to runner.  
+      # 5. Your program calls git as root. Git sees that the folder belongs to runner and refuses.
+
+      # This line fixes that
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # 3. Install only what differs between the image and requirements.txt
+      # It does it cuz the image is a snapshot from the day you built it, while
+      # requirements.txt is the current version.
+      - run: pip install -r requirements.txt
+
+      # 4. Run the simulation and check the results
+      - run: python tests/simulation/small_simulation.py
