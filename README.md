@@ -1,5 +1,7 @@
 # Day-to-Day MARL Route-Choice Model
 
+[![Tests](https://github.com/MiguelDonado/TFM_TraSIrr/actions/workflows/tests.yml/badge.svg)](https://github.com/MiguelDonado/TFM_TraSIrr/actions/workflows/tests.yml)
+
 **Research thesis** — Universidad Politècnica de Catalunya (UPC) · 2026
 
 The objective of this thesis was to investigate whether a day-to-day multi-agent reinforcement learning (MARL) approach to route choice — in which agents learn solely from their own experiences — converges to a Dynamic User Equilibrium (DUE) within a dynamic traffic assignment (DTA) setting, using a microscopic traffic simulation. First, the study examined whether a DUE would emerge from the learning process of rational agents using a reinforcement learning approach. Second, more realistic behavioral traits were integrated into the agents' decision-making to examine how these traits affect the learning process and whether a DUE would still emerge.
@@ -42,6 +44,7 @@ The objective of this thesis was to investigate whether a day-to-day multi-agent
     - [Waiting-Time Aversion](#waiting-time-aversion)
     - [Nonlinear Response](#nonlinear-response)
     - [Summary](#summary)
+  - [CI/CD](#cicd)
   - [Getting Started (Simulation and Tracking)](#getting-started-simulation-and-tracking)
     - [Setup](#setup)
     - [Running it (without GUI support)](#running-it-without-gui-support)
@@ -91,6 +94,7 @@ This thesis is guided by the following primary research questions:
 | Big Data | Arrow |
 | Data Science | R · tidyverse · Quarto |
 | Containerization | Docker |
+| Testing and CI/CD | GitHub Actions |
 
 ---
 
@@ -215,6 +219,37 @@ Finally, the eighth research question investigated the nonlinear reinforcement m
 Overall, the results suggest that the proposed model converges to DUE under its more rational formulation, while variations in the existing behavioral parameters, namely memory level and learning rate, do not necessarily prevent convergence under the tested scenario. However, their influence may become stronger in more complex network-demand configurations with more frequent changes in the cost ranking of routes across episodes. Previous research has shown that lower memory levels can prevent convergence to UE in a STA setting where changes in route-cost ranking occur more frequently (Wei et al., 2014).
 
 The introduction of additional behavioral mechanisms, such as waiting-time sensitivity, risk aversion, and nonlinear response, can prevent convergence towards DUE. These results suggest that incorporating more realistic behavioral mechanisms into the agents' decision-making can prevent the network from reaching DUE, as reflected by higher R-gap values, although the effect depends on the behavioral parameters and the network-demand configuration.
+
+---
+
+## CI/CD
+
+| Stage | What happens | How |
+|---|---|---|
+| **Continuous Integration** | Every pull request to `main` runs the tests below and checks the README links. The tests are skipped if only Markdown files or the experiment designs of the research questions changed | GitHub Actions, [`tests.yml`](.github/workflows/tests.yml) and [`readme-links.yml`](.github/workflows/readme-links.yml) |
+| **Protected `main`** | `main` only changes through pull requests, and a pull request can only merge when all the checks pass | GitHub ruleset |
+| **Continuous Delivery** | Every new version tag (`v*`) builds the Docker image and runs the big simulation inside it. If the results are right, the image is published as `latest` on Docker Hub | GitHub Actions, [`release.yml`](.github/workflows/release.yml) |
+
+The tests check that changes in the code don't change the results:
+
+| Test | What it checks | When it runs |
+|---|---|---|
+| [Golden test](tests/golden/bm_golden.py) | The Bush-Mosteller agents still learn the same, with and without the behavioral extensions (without SUMO) | Pull requests |
+| [R-gap unit test](tests/unit/test_rgap.py) | The R-gap formula is correct, with an example calculated by hand | Pull requests |
+| [Small simulations](tests/simulation/check_simulation.py) | The whole pipeline still gives the same number of episodes and R-gap with 200 agents, in a run that converges and in one that doesn't | Pull requests |
+| [Big simulation](tests/simulation/check_simulation.py) | The same, with 2000 agents | New version tags, or manually ([`big-simulation.yml`](.github/workflows/big-simulation.yml)) |
+
+To run them locally, once the [setup](#setup) is done:
+
+```sh
+docker compose exec app python tests/golden/bm_golden.py --verify
+docker compose exec app python tests/unit/test_rgap.py
+
+# These run a real simulation, so they overwrite the files in data/ and add a run to MLflow
+docker compose exec app python tests/simulation/check_simulation.py no_convergence
+docker compose exec app python tests/simulation/check_simulation.py small
+docker compose exec app python tests/simulation/check_simulation.py big
+```
 
 ---
 

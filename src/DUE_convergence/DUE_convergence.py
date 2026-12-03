@@ -87,9 +87,15 @@ def check_due_state_convergence(
             threshold_density=threshold_density,
         )
 
-    _check_due_convergence_BM(
-        threshold_density=threshold_density,
-    )
+    # Algorithm-specific
+    # Bush-Mosteller
+    if config.algorithm == "BM":
+        print("--- Bush-Mosteller algorithm ---")
+        _check_due_convergence_learner(
+            due_paths=BM_DUE_PATHS,
+            routes_last_episode=ROUTES_LAST_EPISODE_BM,
+            threshold_density=threshold_density,
+        )
 
 
 def _generate_generic_files_due_convergence():
@@ -102,17 +108,27 @@ def _generate_generic_files_due_convergence():
     generate_trips_odt_file()
 
 
-def _check_due_convergence_BM(threshold_density):
-    print("--- Bush-Mosteller algorithm ---")
+def _check_due_convergence_learner(due_paths, routes_last_episode, threshold_density):
+    """
+    Computes the R-gap of the learning algorithm used in the simulation.
+
+    The steps are the same for every learning algorithm, only the output
+    paths change.
+
+    Arguments explanation:
+    due_paths: DuePaths of the algorithm (e.g. BM_DUE_PATHS)
+    routes_last_episode: File where the routes of the last episode are saved
+    threshold_density: Passed to the TDSP pipeline
+    """
 
     # 2. Compute the path flows for all origin–destination pairs and all time intervals across all episodes
-    compute_flows_odtp_k(actions_path=ACTIONS, output_file=BM_DUE_PATHS.flows_paths)
+    compute_flows_odtp_k(actions_path=ACTIONS, output_file=due_paths.flows_paths)
 
     # 3. Compute avg path travel times for all od-pairs and all time intervals across all episodes
     compute_travel_time_paths_odtp_k(
         actions_path=ACTIONS,
         trips_info_processed_path=TRIPS_INFO_PARQUET,
-        output_file=BM_DUE_PATHS.cost_paths,
+        output_file=due_paths.cost_paths,
     )
 
     # 4. TIME DEPENDENCE SHORTEST PATH
@@ -120,32 +136,32 @@ def _check_due_convergence_BM(threshold_density):
         vehroute_file=VEHROUTE_PARQUET,
         edgedata_file=EDGEDATA_PARQUET,
         agents_od_file=AGENTS_OD,
-        missingness_edge_file=BM_DUE_PATHS.missingness_edge,
-        missingness_episode_file=BM_DUE_PATHS.missingness_episode,
-        missingness_interval_file=BM_DUE_PATHS.missingness_int,
-        missingness_report_file=BM_DUE_PATHS.missingness_report,
-        cost_links=BM_DUE_PATHS.cost_links,
-        weights_dir=BM_DUE_PATHS.weights_dir,
-        shortest_path_dir=BM_DUE_PATHS.shortest_paths_dir,
-        cost_min_paths=BM_DUE_PATHS.cost_min_paths,
+        missingness_edge_file=due_paths.missingness_edge,
+        missingness_episode_file=due_paths.missingness_episode,
+        missingness_interval_file=due_paths.missingness_int,
+        missingness_report_file=due_paths.missingness_report,
+        cost_links=due_paths.cost_links,
+        weights_dir=due_paths.weights_dir,
+        shortest_path_dir=due_paths.shortest_paths_dir,
+        cost_min_paths=due_paths.cost_min_paths,
         threshold_density=threshold_density,
     )
 
     # Computation Rgap
     compute_rgap_and_refined_rgap(
-        flow_paths=BM_DUE_PATHS.flows_paths,
-        cost_paths=BM_DUE_PATHS.cost_paths,
-        cost_min_paths=BM_DUE_PATHS.cost_min_paths,
-        rgap_path=BM_DUE_PATHS.rgap,
-        refined_rgap_path=BM_DUE_PATHS.refined_rgap,
-        rgap_by_od_path=BM_DUE_PATHS.rgap_by_od,
-        refined_rgap_by_od_path=BM_DUE_PATHS.refined_rgap_by_od,
+        flow_paths=due_paths.flows_paths,
+        cost_paths=due_paths.cost_paths,
+        cost_min_paths=due_paths.cost_min_paths,
+        rgap_path=due_paths.rgap,
+        refined_rgap_path=due_paths.refined_rgap,
+        rgap_by_od_path=due_paths.rgap_by_od,
+        refined_rgap_by_od_path=due_paths.refined_rgap_by_od,
     )
 
     # Snapshot the last episode's routes (ROUTES is overwritten every
     # episode) so it survives as an MLflow artifact for the sumo-gui
     # edge-visualization replay (RQ7)
-    copy2(ROUTES, ROUTES_LAST_EPISODE_BM)
+    copy2(ROUTES, routes_last_episode)
 
 
 def _check_due_convergence_duaIterate(scen, threshold_density):
