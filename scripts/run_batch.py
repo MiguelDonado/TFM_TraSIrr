@@ -137,8 +137,10 @@ def _run_combination(tmp_path):
     # Stream src/main.py's output through the logger (console + file) rather
     # than letting it inherit the terminal directly, so every line lands in
     # the timestamped batch log.
+    # -u: print immediately. Otherwise Python holds its prints until the end,
+    # and the episode lines don't appear next to the SUMO output of their episode.
     process = subprocess.Popen(
-        [sys.executable, "src/main.py", tmp_path],
+        [sys.executable, "-u", "src/main.py", tmp_path],
         cwd=BASE_DIR,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

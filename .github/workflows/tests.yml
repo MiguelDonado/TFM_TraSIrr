@@ -87,9 +87,12 @@ jobs:
       # 4. Check the R-gap formula with an example calculated by hand
       - run: python tests/unit/test_rgap.py
 
-      # 5. Run a simulation that doesn't converge
+      # 5. Check the travel times of the edges with an example calculated by hand
+      - run: python tests/unit/test_tdsp.py
+
+      # 6. Run a simulation that doesn't converge
       # It must go first: with the files of another simulation in data/, the crash would be hidden
       - run: python tests/simulation/check_simulation.py no_convergence
 
-      # 6. Run the simulation and check the results
+      # 7. Run the simulation and check the results
       - run: python tests/simulation/check_simulation.py small

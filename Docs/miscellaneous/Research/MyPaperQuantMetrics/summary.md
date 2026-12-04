@@ -11,7 +11,7 @@
 2. SECOND PLOT
    1. **Claim**: All time intervals improve at roughly the same time || No diagonal pattern by which later intervals take longer
    2. **Quantitative metric**:
-      1. Bayesian change-point model: For more details see /home/miguel/6.Projects/Thesis/Docs/research/bayesian_change_point_model.md
+      1. Bayesian change-point model: For more details see /home/miguel/6.Projects/Thesis/Docs/research/bayesian_change_point_model.md (no muy relevante)
         - General idea:
           - Find the episode at which it improves. Then check these episodes are close together, and dont increase for later intervals.
           - I can answer both claims.
@@ -19,7 +19,7 @@
         - Specifics:
           - Use 3 segments. That leads to two change-points.
           - I will use the **time interval groups**. Remember I made groups containing 10 time intervals each. 
-          Benefits: 
+            Benefits: 
             - The median smooths the data for you. (spikes are filtered out)
             - The analysis matches the figure.
             - More computationally cheap.
@@ -83,7 +83,7 @@ FIRST PLOT
    2. **Quantitative metric**:
       - Recovery ratio: window of flow on disrupted edges before restoration / window of flow on disruption edges after restoration. I can show a boxplot. I could also take an average over seeds and that way I would get only one number.
       - Adaptation time: nº episodes it takes to go below 10% of pre-disruption window levels. I can show a boxplot. I could also take an average over seeds and that way I would get only one number.
-SECOND PLOT
+      SECOND PLOT
    1. **Claim**: Paths that were disrupted its flow reduces during disruption period (this reduction/adaptation is faster for lower memory agents). They recover in the case of lower memory agents and they do not recover for perfect memory agents.
    2. **Quantitative metric**:
       The flow on the disrupted edges (plot 1) is essentially the sum of the flows on all paths that use those edges, so the two sets of numbers will tell the same story. The path-level version is the more precise one: it measures agents' route choices directly and excludes paths that were never used.
@@ -104,11 +104,11 @@ FIRST PLOT
    2. **Quantitative metric**: 
       1. Boxplot of final R-gap: The learning rates are the categories
       2. Convergence episode: Boxplot of last episode number
-SECOND PLOT
+      SECOND PLOT
    1. **Claim**: Higher learning rate -> More spread over routes (lower learning rates have more time to discover the optimal route and concentrate there)
    2. **Quantitative metric**: 
       1. Nº effective routes. 
-MECHANISM
+      MECHANISM
    1. **Claim**: Higher learning rates lead to an earlier commitment with one route, whereas lower learning rates updates are smaller and takes longer
    2. **Quantitative metric**:
       1. Commitment time: First episode at which an agent's highest route probability exceeds 0.9. Report median over agents per run. For all runs you can aggregate again, and take the median or mean... Agents that never reach 0.9 have no commitment time, so report their share separately 
@@ -120,7 +120,7 @@ SECOND PLOT
    1. **Claim**: Risk-sensitive populations generally do not converge towards DUE.
    2. **Quantitative metric**:
       1. Percentage of runs that reached DUE for each type of population. But first I have to define what it means "reached DUE". It means that the mean over the window is below epsilon. Use the same criteria for RQ1, and other definitions of reached DUE.
-THIRD PLOT
+      THIRD PLOT
    1. **Claim**: Drivers start taking paths with higher travel time, but with less travel time variability.
    2. **Quantitative metric**:
       1. Compute the KDE for routes and departure times (intervals of 15 min). Because the travel time distribution of a route may vary depending if we consider risk-sensitive or risk-insensitive drivers, compute the KDE independently for both scenarios (one KDE using only travel times from risk-averse and another from risk-insensitive), and check if it agrees. (optional) instead of considering times from the whole simulation run, consider times only from some window (e.g. last 50 episodes or so...)
@@ -159,6 +159,6 @@ THIRD PLOT
    5. **Claim**: Higher memory leads to smaller relative margins
    6. **Quantitative metric**: Distribution of margins using KDE. Plot the KDE of the relative margins for each memory level, with vertical lines at the tau values. 
    With higher memory, the density is more concentrated near 0 (perceptions are smoothed so margins are smaller).
-   The area of the density to the right of the tau line is exactly the update rate for that combination. 
-   This single figure explains both mechanisms at once. Memory moves curve left, and tau moves the line right
-   
+      The area of the density to the right of the tau line is exactly the update rate for that combination. 
+      This single figure explains both mechanisms at once. Memory moves curve left, and tau moves the line right
+
