@@ -53,7 +53,7 @@ sample_ods normalizes the counts across pairs and draws n_agents total
 from that distribution, the same way it would from randomTrips-derived
 counts — it does not guarantee exactly `count` agents land on that pair.
 The exact alternative routes for each pair (also given in
-config.custom_od_pairs) are consumed separately, by Scenario.compute_k_routes,
+config.custom_od_pairs) are consumed separately, by simulation.routes.compute_routes,
 which likewise skips the duarouter route search when this config field is set.
 
 """
@@ -159,7 +159,7 @@ def generate_ods_custom(n_agents, rng):
     Build the OD pool directly from config.custom_od_pairs instead of
     sampling from randomTrips output. No route-diversity screen: the caller
     picked these pairs (and their routes, consumed later by
-    Scenario.compute_k_routes) by hand.
+    simulation.routes.compute_routes) by hand.
     """
     od_space_counter = [
         ((pair["origin"], pair["destination"]), pair["count"])

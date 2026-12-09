@@ -162,7 +162,7 @@ class Config:
     random_factor: int  # For duarouter, the random factor it applies to the edges
     max_attempts: int  # (duarouter) max number of attempts for the k routes
     n_threads: int  # If we want to ensure reproducibility should be 1 :(
-    n_routes_per_OD: int  # Number of routes per OD (compute_k_routes)
+    n_routes_per_OD: int  # Number of routes per OD (simulation.routes.compute_routes)
 
     #####################
     # 8. Stopping rule
@@ -211,7 +211,7 @@ class Config:
     # Custom demand (toy networks / manual OD control)
     #####################
     # When non-empty, replaces randomTrips-based OD generation (generate_agents)
-    # AND the duarouter route search (Scenario.compute_k_routes) with hand-picked
+    # AND the duarouter route search (simulation.routes.compute_routes) with hand-picked
     # values. Each entry:
     #   origin, destination — edge IDs in config.network
     #   count                — number of agents sampled onto this OD pair
