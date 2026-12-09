@@ -161,7 +161,8 @@ def _run_research_question(research_question, design_path):
     # 2. For each combination of parameters, run the simulation. Individual
     # combination failures don't abort the research question — move on to
     # the next combination, same as before.
-    for i, combination in enumerate(combinations, start=1):
+    failed = 0
+    for i,combination in enumerate(combinations, start=1):
         combo_str = " | ".join(
             f"{section}.{param}={value}"
             for (section, param, _), value in zip(param_specs, combination)
@@ -170,9 +171,16 @@ def _run_research_question(research_question, design_path):
 
         tmp_path = _write_temp_config(base_config_path, param_specs, combination, research_question)
         try:
-            _run_combination(tmp_path)
+            # Exit code different from 0: the simulation crashed
+            if _run_combination(tmp_path) != 0:
+                failed += 1
+                log.info("CRASHED: combination %d of %d (%s)", i, total, combo_str)
         finally:
             Path(tmp_path).unlink()
+
+    # 3. If some combination crashed, tell main(), so the batch summary says FAILED
+    if failed:
+        raise RuntimeError(f"{failed} of {total} combinations crashed")
 
 
 def main():
