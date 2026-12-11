@@ -52,7 +52,7 @@ Config hyperparameter groups
                         alternative routes, bypassing randomTrips and the
                         duarouter route search. Off by default (empty list).
                         See utils/generate_agents.py and
-                        simulation/scenario.py for where it's consumed.
+                        simulation/routes.py for where it's consumed.
 
 
 Derived fields (computed in __post_init__)

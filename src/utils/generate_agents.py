@@ -8,7 +8,7 @@ demand_from_count(n_agents) → (agents, unique_ods)
     agents      — list of dicts with keys: id, origin, destination,
                   departure_time, post_warm_up
     unique_ods  — unique (origin, dest) pairs in the OD pool, needed by
-                  Scenario to compute k alternative routes
+                  simulation.routes.compute_routes to compute k alternative routes
 
 generate_agents — runs randomTrips internally on every call to produce a
     fresh OD sample for the requested warmup/post-warmup agent counts.
@@ -39,7 +39,7 @@ RQ4 network reset
 When config.degradation_start_episode > 0, generate_agents() resets the
 live network file (config.network) to config.network_normal before doing
 anything else. This is the earliest point config.network is read anywhere
-in the pipeline (demand generation runs before Scenario/route computation),
+in the pipeline (demand generation runs before route computation),
 so it guarantees a clean "normal" starting state regardless of how the
 previous run on this config ended (including a crash mid-degradation).
 

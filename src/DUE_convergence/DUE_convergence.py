@@ -73,7 +73,7 @@ from .tdsp import run_tdsp_pipeline
 
 
 def check_due_state_convergence(
-    duaIterate=True, scen=None, threshold_density=None
+    duaIterate=True, agents=None, threshold_density=None
 ):
     threshold_density = (
         threshold_density if threshold_density is not None else config.threshold_density
@@ -83,7 +83,7 @@ def check_due_state_convergence(
 
     if duaIterate:
         _check_due_convergence_duaIterate(
-            scen=scen,
+            agents=agents,
             threshold_density=threshold_density,
         )
 
@@ -164,7 +164,7 @@ def _check_due_convergence_learner(due_paths, routes_last_episode, threshold_den
     copy2(ROUTES, routes_last_episode)
 
 
-def _check_due_convergence_duaIterate(scen, threshold_density):
+def _check_due_convergence_duaIterate(agents, threshold_density):
     ########################
     # Check duaIterate Rgap
     ########################
@@ -173,7 +173,7 @@ def _check_due_convergence_duaIterate(scen, threshold_density):
     # 1. Generate trips file used by dueIterate (only ODs, no routes).
     # I need to pass all agents, even warm-up because simulation has to be 
     # run with all the agents
-    generate_trips_file_duaIterate(scen.agents)
+    generate_trips_file_duaIterate(agents)
 
     # 2. Execute duaIterate
     call_duaIterate()
@@ -192,7 +192,7 @@ def _check_due_convergence_duaIterate(scen, threshold_density):
     # 6. Compute actions table (post-warm-up agents only — dict_agent_routes
     # still has every agent, since duaIterate simulated the full population,
     # but the saved actions table should only reflect the demand under study)
-    post_warm_up_agents = [a for a in scen.agents if a["post_warm_up"]]
+    post_warm_up_agents = [a for a in agents if a["post_warm_up"]]
     post_warm_up_ids = {a["id"] for a in post_warm_up_agents}
     compute_actions_table_duaIterate(
         agents=post_warm_up_agents,

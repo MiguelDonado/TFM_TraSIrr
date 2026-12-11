@@ -1,35 +1,41 @@
 """
-Entry points for running Bush-Mosteller agent training and single episodes.
+Entry points for running training and single episodes.
 
-orchestrate_training() drives the full multi-episode training loop and
-optionally checks DUE convergence afterwards. run_single_episode_BM() runs
-one episode with fixed actions, useful for debugging outside training.
+orchestrate_training() builds the pieces, runs the day loop and saves the
+results, then optionally checks DUE convergence. run_single_episode_BM()
+runs one day without learning, useful for debugging outside training.
 
-Each episode: BM agents choose a route -> SumoSimulator.simulate_day runs
-SUMO and returns one TripResult per finished trip -> travel and waiting
-times feed the BM update.
+Pieces (T1 architecture):
+    routes      simulation.routes.compute_routes; then
+                utils.environment_files.save_environment_files writes the
+                environment files read by DUE convergence and the analysis
+    simulator   SumoSimulator: SUMO behind simulate_day / outputs. RQ4
+                degradation happens inside it.
+    population  BMPopulation: Bush-Mosteller learners, their stopping rule
+                and their internal state
+    record      Record: what is kept each day and saved at the end
+    loop        run_days: decide -> simulate -> learn -> record -> stop?
 
-RQ4 network degradation is handled inside SumoSimulator.simulate_day (see
-simulation/sumo_simulator.py). generate_agents() resets config.network to
-the normal network before training starts.
+generate_agents() resets config.network to the normal network before
+training starts (RQ4).
 """
 
+import copy
 import json
 
 import numpy as np
 import pandas as pd
 
-from agents.factory import initialize_agents, select_actions, update_agents
 from config.config import config
 from config.paths import BM_STATE_PATHS
-from domain import AgentInfo, Decision, RouteSet
+from domain import AgentInfo
 from DUE_convergence.DUE_convergence import check_due_state_convergence
-from experiment import accumulate_results, prepare_data, save_processed_data
-from simulation.scenario import Scenario
+from loop import run_days
+from population.bm import BMPopulation
+from record import Record
+from simulation.routes import compute_routes
 from simulation.sumo_simulator import SumoSimulator
-from stopping_rule.stopping_rule import stopping_rule
-
-from .helper_run_training import initialize_variables, marl_convergence_storage
+from utils.environment_files import save_environment_files
 
 # Debug: dump this agent's full state (history, p, ET, PT, stimulus) after
 # every episode to AGENT_DEBUG_TRACE, viewable in VS Code as a folding JSON
@@ -37,76 +43,16 @@ from .helper_run_training import initialize_variables, marl_convergence_storage
 DEBUG_AGENT_ID = 'agent_1010' if config.n_agents == 2000 else 'agent_5'
 
 
-def _run_training_loop(
-    simulator,
-    agent_infos,
-    agents,
-):
-
-    debug_trace, results_dict, marl_convergence_dict = initialize_variables()
-
-    for episode in range(1, config.max_episodes + 1):
-
-        print(f"\n--- Episode {episode} ---")
-
-        # -----------------------------
-        # 1. AGENTS CHOOSE ACTIONS
-        # -----------------------------
-        # actions is a single dictionary {agent_1: 0, agent_2: 3, ...}
-        actions = select_actions(agents)
-
-        # -----------------------------
-        # 2. RUN EPISODE (RQ4 degradation happens inside the simulator)
-        # -----------------------------
-        trips = simulator.simulate_day(episode, _to_decisions(actions, agent_infos))
-
-        # -----------------------------
-        # 3. GET REWARDS
-        # -----------------------------
-        rewards = {agent_id: t.travel_time for agent_id, t in trips.items()}
-        waiting_times = {agent_id: t.waiting_time for agent_id, t in trips.items()}
-
-        # -----------------------------
-        # 4. UPDATE AGENTS
-        # -----------------------------
-        marl_convergence_storage(agents, marl_convergence_dict)
-
-        update_agents(
-            actions=actions,
-            agents=agents,
-            episode=episode,
-            rewards=rewards,
-            waiting_times=waiting_times,
-        )
-
-        if DEBUG_AGENT_ID is not None:
-            debug_trace.append(
-                {"episode": episode, **agents[DEBUG_AGENT_ID].snapshot()}
-            )
-
-        # -----------------------------
-        # 5. PREPARE GENERATED DATA
-        # -----------------------------
-        result = prepare_data(episode, actions, rewards, agents)
-        accumulate_results(results_dict, result)
-
-        # -----------------------------
-        # 6. STOPPING RULE
-        # -----------------------------
-        should_stop = stopping_rule(marl_convergence_dict, episode)
-        if should_stop:
-            break
-
-    if DEBUG_AGENT_ID is not None:
-        with open(BM_STATE_PATHS.agent_debug_trace, "w") as f:
-            json.dump(debug_trace, f, indent=2)
-
-    return results_dict
-
-
 def orchestrate_training(
     agents, unique_ods, k=None, due=True, duaIterate=False
 ):
+    """
+    Input:  agents, list of dicts from generate_agents; unique_ods; k (max
+            routes per OD); due / duaIterate, whether to check DUE convergence
+    Output: None. Writes all parquet files under data/.
+    """
+    if config.algorithm != "BM":
+        raise ValueError(f"Unknown algorithm: {config.algorithm} (only BM)")
 
     # 0. Manage default arguments
     k = k if k is not None else config.n_routes_per_OD
@@ -117,78 +63,70 @@ def orchestrate_training(
     rng = np.random.default_rng(config.seed)
     seeds = rng.integers(0, 100000, size=config.max_attempts)
 
-    # 2. Create Scenario (files)
-    scen = Scenario(
-        map=config.network, agents=agents, unique_ods=unique_ods, seeds=seeds, k=k
-    )
-
-    # 2. Create simulator
+    # 2. Routes + environment files
+    routes = compute_routes(unique_ods, seeds, k=k)
+    save_environment_files(agents, routes.by_od)
     agent_infos = _to_agent_infos(agents)
-    simulator = SumoSimulator(
-        network=config.network, agents=agent_infos, routes=RouteSet(scen.od_routes)
-    )
 
-    # 3. Initialize agents
-    rl_agents = initialize_agents(scen=scen, seed=config.seed)
+    # 3. Pieces
+    simulator = SumoSimulator(network=config.network, agents=agent_infos, routes=routes)
+    population = BMPopulation(
+        cfg=config, agents=agent_infos, routes=routes, debug_agent_id=DEBUG_AGENT_ID
+    )
+    record = Record(agents=agent_infos, state_path=BM_STATE_PATHS.results)
 
     # -----------------------------
     # 4. TRAINING LOOP
     # -----------------------------
-    results = _run_training_loop(
-        simulator=simulator, agent_infos=agent_infos, agents=rl_agents
-    )
+    run_days(population, simulator, record, max_days=config.max_episodes)
 
     # -----------------------------
     # 5. SAVE OUTPUT
     # -----------------------------
-    save_processed_data(results)
+    record.save()
+    _save_bm_outputs(population)
 
     # -----------------------------
     # 6. CHECK DUE convergence
     # -----------------------------
     if due:
         check_due_state_convergence(
-            scen=scen,
+            agents=agents,
             duaIterate=duaIterate,
         )
 
 
 def run_single_episode_BM(agents, unique_ods, seed=None):
-
+    """
+    Input:  agents, unique_ods, seed (default config.seed)
+    Output: None. Simulates day 1 with routes drawn from the uniform BM
+            policy; nothing is learned or recorded.
+    """
     seed = seed if seed is not None else config.seed
 
     # 1. Reproducibility
     rng = np.random.default_rng(seed)
     seeds = rng.integers(0, 100000, size=config.max_attempts)
 
-    # 2. Create Scenario (files)
-    scen = Scenario(
-        map=config.network, agents=agents, unique_ods=unique_ods, seeds=seeds
-    )
-
-    # 2. Create simulator
+    # 2. Routes + environment files
+    routes = compute_routes(unique_ods, seeds)
+    save_environment_files(agents, routes.by_od)
     agent_infos = _to_agent_infos(agents)
-    simulator = SumoSimulator(
-        network=config.network, agents=agent_infos, routes=RouteSet(scen.od_routes)
-    )
 
-    # 3. Initialize agents
-    rl_agents = initialize_agents(scen=scen, seed=seed)
+    # 3. Pieces (a copy of config so this seed does not leak into it)
+    cfg = copy.copy(config)
+    cfg.seed = seed
+    simulator = SumoSimulator(network=config.network, agents=agent_infos, routes=routes)
+    population = BMPopulation(cfg=cfg, agents=agent_infos, routes=routes)
 
-    # 4. Choose routes
-    actions = select_actions(rl_agents)
-
-    # 5. Run episode
-    episode = 1
-    simulator.simulate_day(episode, _to_decisions(actions, agent_infos))
+    # 4. One day
+    day = 1
+    simulator.simulate_day(day, population.decide(day))
 
 
-#############################################
-# Temporary adapters (T1, removed in phase 3)
-#############################################
-# BM still speaks in plain dicts: agents as {id, origin, ...} and actions as
-# {agent_id: route_idx}. These translate to the domain types SumoSimulator
-# expects, until BMPopulation produces Decisions directly.
+########################
+### HELPER FUNCTIONS ###
+########################
 
 
 def _to_agent_infos(agents):
@@ -196,19 +134,23 @@ def _to_agent_infos(agents):
     Input:  agents, list of dicts {id, origin, destination, departure_time,
             post_warm_up} from generate_agents
     Output: list of AgentInfo, same order (the order vehicles are written
-            to the routes file)
+            to the routes file and agent i gets seed + i)
     """
     return [AgentInfo(**agent) for agent in agents]
 
 
-def _to_decisions(actions, agent_infos):
+def _save_bm_outputs(population):
     """
-    Input:  actions, {agent_id: route_idx} from select_actions;
-            agent_infos, list of AgentInfo
-    Output: {agent_id: Decision}. Departure is each agent's fixed
-            departure_time: agents only choose the route until T2.
+    Input:  population, a BMPopulation after training
+    Output: None. Writes the BM-specific files BMPopulation keeps in memory
+            (it does not write to disk itself, so it stays numpy-only):
+              - convergence metric parquet (mean L1 change of p per day)
+              - debug trace JSON of DEBUG_AGENT_ID
     """
-    return {
-        agent.id: Decision(departure=agent.departure_time, route=actions[agent.id])
-        for agent in agent_infos
-    }
+    pd.DataFrame(population.policy_change_history).to_parquet(
+        BM_STATE_PATHS.convergence_metric
+    )
+
+    if population.debug_agent_id is not None:
+        with open(BM_STATE_PATHS.agent_debug_trace, "w") as f:
+            json.dump(population.debug_trace, f, indent=2)

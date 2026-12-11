@@ -11,6 +11,7 @@ Input (constructor):
     routes:  RouteSet, the route alternatives per OD (from compute_routes)
 Output (per day):
     simulate_day(day, decisions) -> {agent_id: TripResult}
+    outputs(day) -> SUMO-specific rows for analysis (vehroute, fcd, ...)
 
 Logic of one day:
     1. RQ4 degradation: on config.degradation_start_episode copy the degraded
@@ -27,9 +28,8 @@ What callers must know (not visible in the signatures):
     - Writes to fixed paths from config.paths (ROUTES, SUMO_CONF,
       TRIPS_INFO_XML, VEHROUTE_XML, FCD_XML, EDGEDATA_XML, ...), and every
       day overwrites the previous day's files. Consequences:
-        * Ordering: anything that reads those XML for day n (today
-          experiment.prepare_data) must run after simulate_day(n) and
-          before simulate_day(n + 1).
+        * Ordering: outputs(n), which reads those XML, must be called
+          after simulate_day(n) and before simulate_day(n + 1).
         * Only one SumoSimulator per directory at a time: two runs in
           parallel would overwrite each other's files (per-run directory
           is T1 phase 4).
@@ -39,11 +39,6 @@ What callers must know (not visible in the signatures):
 No-TraCI design: routes go to SUMO through a file instead of step-by-step
 TraCI control, which is much faster for large fleets. Routes cannot change
 mid-day, which day-to-day learning does not need.
-
-This replaces simulation/environment.py and the SUMO config part of
-Scenario (T1, step 2b). SUMO-specific outputs used for analysis (vehroute,
-fcd, edgedata, summary) are still parsed by experiment.prepare_data; they
-move behind this class with Record (T1, step 3c).
 """
 
 import shutil
@@ -63,10 +58,18 @@ from config.paths import (
     VEHROUTE_XML,
 )
 from domain import TripResult
+from parsing.sumo_outputs import (
+    parse_aggregated_data,
+    parse_edgedata,
+    parse_fcd,
+    parse_trips_info,
+    parse_vehroute,
+)
+from simulation.base import Simulator
 from utils.sumo_xml import write_meandata_file, write_sumo_conf
 
 
-class SumoSimulator:
+class SumoSimulator(Simulator):
     def __init__(self, network, agents, routes):
         """
         Input:  network, agents (list of AgentInfo), routes (RouteSet)
@@ -99,6 +102,27 @@ class SumoSimulator:
         self._write_routes_file(decisions)
         self._run_sumo(gui=day in config.episodes_gui)
         return self._read_trip_results()
+
+    def outputs(self, day):
+        """
+        Input:  day, the day just simulated (only used to tag the rows)
+        Output: SUMO-specific rows of that day, for every vehicle (warm-up
+                ones included; filtering is the caller's job):
+                    "aggregated": dict, network-level statistics
+                    "vehroute":   list of rows, per vehicle and edge
+                    "trips_info": list of rows, per vehicle trip
+                    "fcd":        list of rows, sampled vehicle positions
+                    "edgedata":   list of rows, per edge and time interval
+        Must be called after simulate_day(day) and before
+        simulate_day(day + 1): it reads the XML files SUMO just wrote.
+        """
+        return {
+            "aggregated": parse_aggregated_data(day),
+            "vehroute": parse_vehroute(day, VEHROUTE_XML),
+            "trips_info": parse_trips_info(day, TRIPS_INFO_XML),
+            "fcd": parse_fcd(day),
+            "edgedata": parse_edgedata(day, EDGEDATA_XML),
+        }
 
     ########################
     ### HELPER FUNCTIONS ###
