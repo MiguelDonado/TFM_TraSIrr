@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ2:** Analyze whether the learning rate parameter affects
+**RQ3:** Analyze whether the learning rate parameter affects
   the convergence speed of the BM model without significantly altering
   the final ability of the system to approach a DUE state.
 
@@ -56,6 +56,9 @@ library(here)
 # Load custom theme
 source(file = here("r","shared","theme.R"))
 
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -76,6 +79,24 @@ make_congestion_regime <- function(n_agents) {
     levels = levels_sorted,
     labels = paste0(congestion_regime_tiers, " (", levels_sorted, ")"))
 }
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ3","figures")
+out <- list(
+  plot1  = list(path = file.path(fig_dir, "plot1_rgap_evolution_l_seed.png"),         width = 12, height = 6),
+  plot2  = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_learning.png"), width = 12, height = 6),
+  plot3  = list(path = file.path(fig_dir, "plot3_convergence_speed_l.png"),           width = 12, height = 6),
+  plot4  = list(path = file.path(fig_dir, "plot4_route_flow_stability.png"),          width = 12, height = 6),
+  table1 = list(path = file.path(fig_dir, "quantitative_table.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 
@@ -226,7 +247,7 @@ coord_cartesian(ylim=c(-5,upper_limit_y_axis)) +
     axis.text.x=element_text(size=12)
   )
 
-ggsave(here("r","RQ3","figures","plot1_rgap_evolution_l_seed.png"), width = 12, height = 6)
+save_plot(out$plot1)
 ```
 
 ## Interpretation plot 1:
@@ -296,7 +317,7 @@ ggplot(
     axis.text.x = element_text(angle = 45, hjust = 1, size = 9)
   )
 
-ggsave(here("r","RQ3","figures","plot2_sensitivity_analysis_learning.png"), width = 12, height = 6)
+save_plot(out$plot2)
 ```
 
 Across all congestion regimes, the final R-gap remains relatively stable over the tested range of learning rates. Overall, the results indicate that the learning rate has little influence on the final equilibrium quality.
@@ -411,7 +432,7 @@ ggplot(
     size = 3.5
   )
 
-# ggsave(here("r","RQ3","figures","plot3_convergence_speed_l.png"), width = 12, height = 6)
+# save_plot(out$plot3)
 ```
 
 ## Interpretation plot 3
@@ -660,7 +681,7 @@ ggplot(
     )
 )
 
-ggsave(here("r","RQ3","figures","plot4_route_flow_stability.png"), width = 12, height = 6)
+save_plot(out$plot4)
 ```
 
 ## LATEX TABLE
@@ -760,7 +781,7 @@ latex_quantitative_table <- typical_perceptions |>
   by = "path_id"
 ) 
 
-write.table(latex_quantitative_table, file=here("r", "RQ3", "figures", "quantitative_table.txt"))
+write.table(latex_quantitative_table, file = out$table1$path)
 ```
 
 

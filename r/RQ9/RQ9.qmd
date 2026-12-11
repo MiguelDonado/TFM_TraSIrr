@@ -56,6 +56,9 @@ library(here)
 # Load custom theme
 source(file = here("r","shared","theme.R"))
 
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -75,6 +78,20 @@ make_congestion_regime <- function(n_agents) {
     levels = levels_sorted,
     labels = paste0(congestion_regime_tiers, " (", levels_sorted, ")"))
 }
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ9","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_boxplot_n_eff_route.png"), width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 ```{r}
@@ -246,7 +263,7 @@ ggplot(
     subtitle = glue("Normalized effective number of routes across OD pairs \nSeed = {random_seed} | High congestion (2000 veh)")
   )
 
-ggsave(here("r","RQ9","figures","plot1_boxplot_n_eff_route.png"))
+save_plot(out$plot1)
 ```
 
 

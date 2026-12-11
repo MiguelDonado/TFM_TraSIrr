@@ -21,13 +21,18 @@ interval (temporal heterogeneity), and OD-specific R-gap (spatial heterogeneity)
 BM is compared against `duaIterate` — SUMO's built-in DUE solver — as a sanity-check
 baseline.
 
-**The plots to answer this question will be:**
-
+**Qualitative analysis**
 1. Aggregate R-gap evolution (main convergence evidence).
 2. Heatmap R-gap by departure interval (all episodes)
 3. Worst-case (90th percentile) OD-specific R-gap by seed
+**Quantitative analysis**
+1. Percentage of converged seeds (below 5%)
+2. Bayesian-change point model (optional, not very interested in this 
+particular plot)
+3. Average of the percentage of converged OD pairs per seed (below 5%)
 
-For more details, check the research questions document.
+For more details, check the research questions document and the 
+/home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
 
 
 
@@ -51,6 +56,9 @@ library(here)
 # Load custom theme
 source(file = here("r","shared","theme.R"))
 
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -70,6 +78,23 @@ make_congestion_regime <- function(n_agents) {
     levels = levels_sorted,
     labels = paste0(congestion_regime_tiers, " (", levels_sorted, ")"))
 }
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ1","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),              width = 12, height = 6),
+  plot2 = list(path = file.path(fig_dir, "plot2_refined_rgap_heatmap.png"),        width = 12, height = 10),
+  plot3 = list(path = file.path(fig_dir, "plot3_od_rgap_worstcase.png"),           width = 12, height = 6),
+  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 
@@ -209,7 +234,7 @@ ggplot(
     panel.grid.minor.y = element_blank()
   )
 
-ggsave(here("r","RQ1","figures","plot1_rgap_evolution.png"), width = 12, height = 6)
+save_plot(out$plot1)
 ```
 
 ```{r}
@@ -308,7 +333,7 @@ ggplot(
     panel.grid.minor.y = element_blank()
   )
 
-ggsave(here("r","RQ1","figures","plot2_refined_rgap_heatmap.png"), width = 12, height = 10)
+save_plot(out$plot2)
 ```
 
 ```{r}
@@ -352,7 +377,7 @@ ggplot(
     y = "Worst-case R-gap (%)"
   )
 
-# ggsave(here("r","RQ1","figures","plot3_od_rgap_worstcase.png"))
+# save_plot(out$plot3)
 ```
 
 ## Interpretation plot 3:
@@ -450,7 +475,7 @@ ggplot(
   ) +
   scale_y_continuous(breaks = scales::breaks_width(10))
 
-ggsave(here("r","RQ1","figures","plot4_distribution_final_od_r_gap.png"))
+save_plot(out$plot4)
 ```
 
 <!-- The file refined_rgap_by_od is not needed to be analyzed. A plot using this file would not add anything new. -->

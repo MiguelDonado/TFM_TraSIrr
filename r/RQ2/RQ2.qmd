@@ -55,6 +55,9 @@ library(here)
 # Load custom theme
 source(file = here("r","shared","theme.R"))
 
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -74,6 +77,22 @@ make_congestion_regime <- function(n_agents) {
     levels = levels_sorted,
     labels = paste0(congestion_regime_tiers, " (", levels_sorted, ")"))
 }
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ2","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),      width = 12, height = 6),
+  plot2 = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_memory.png"),  width = 12, height = 6),
+  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 
@@ -220,7 +239,7 @@ theme(
   strip.text.y = element_text(angle = 0, size = 10)
 )
 
-ggsave(here("r","RQ2","figures","plot1_rgap_evolution_mem_seed.png"), width = 12, height = 6)
+save_plot(out$plot1)
 ```
 
 ## Interpretation plot 1
@@ -299,7 +318,7 @@ ggplot(
     breaks = unique(sensitivity_df$memory_level)
   )
 
-ggsave(here("r","RQ2","figures","plot2_sensitivity_analysis_memory.png"), width = 12, height = 6)
+save_plot(out$plot2)
 ```
 
 The second plot relative to the sensitivity of the r-gap to the memory level, 
@@ -548,7 +567,7 @@ ggplot(
     )
   )
 
-ggsave(here("r","RQ2","figures","plot3_route_flow_stability.png"), width = 12, height = 6)
+save_plot(out$plot3)
 ```
 
 

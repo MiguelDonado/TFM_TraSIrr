@@ -63,6 +63,26 @@ source(file = here("r","shared","theme.R"))
 
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ11","figures")
+out <- list(
+  plot1  = list(path = file.path(fig_dir, "plot1_risk_sensitivity_mechanism.png"),        width = 12, height = 6),
+  plot2  = list(path = file.path(fig_dir, "plot2_convergence_plot.png"),                  width = 12, height = 6),
+  plot3  = list(path = file.path(fig_dir, "plot3_qualitative_route_flow_evolution.png"),  width = 12, height = 6),
+  table1 = list(path = file.path(fig_dir, "quantitative_table.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 
@@ -372,7 +392,7 @@ ggplot(
   y = expression("Perceived travel time variability " * sigma[r] * " (s)"),
   )
 
-ggsave(here("r","RQ11","figures","plot1_risk_sensitivity_mechanism.png"), width = 12, height = 6)
+save_plot(out$plot1)
 ```
 
 ```{r}
@@ -489,7 +509,7 @@ ggplot(
   }
 )
 
-ggsave(here("r","RQ11","figures","plot2_convergence_plot.png"), width = 12, height = 6)
+save_plot(out$plot2)
 ```
 
 ```{r}
@@ -690,7 +710,7 @@ latex_quantitative_table <- typical_perceptions |>
   by = "path_id"
 ) 
 
-write.table(latex_quantitative_table, file=here("r", "RQ11", "figures", "quantitative_table.txt"))
+write.table(latex_quantitative_table, file = out$table1$path)
 ```
 
 ```{r}
@@ -840,7 +860,7 @@ ggplot(
     subtitle = "Route-share trajectories for a representative OD under two levels of risk sensitivity."
   )
 
-ggsave(here("r","RQ11","figures","plot3_qualitative_route_flow_evolution.png"), width = 12, height = 6)
+save_plot(out$plot3)
 ```
 
 

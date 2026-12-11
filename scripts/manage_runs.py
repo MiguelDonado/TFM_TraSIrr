@@ -1,19 +1,19 @@
 """
-Bulk-archives or bulk-restores MLflow simulation runs for a given research
-question.
+Bulk-archives or bulk-restores MLflow simulation runs for a given study
+(a research question like RQ3, or a side study; see run_batch.py).
 
 Runs tagged status = "active" are the ones included in analysis (see
 run_analysis.py). When new simulation data replaces an old sweep for a
-research question, the old runs need to be --archive so they drop out of
+study, the old runs need to be --archive so they drop out of
 the next analysis run; --restore reverses that (deletes the status tag), 
 bringing archived runs back into the active set. Doing this one run at a 
 time in the MLflow UI is tedious for a full grid (e.g. 15+ runs), 
 so this script does it in bulk.
 
 Usage:
-  python scripts/manage_runs.py <research_question> --archive             dry run
-  python scripts/manage_runs.py <research_question> --archive --apply     actually archive
-  python scripts/manage_runs.py <research_question> --restore --apply     actually restore (remove status tag)
+  python scripts/manage_runs.py <study> --archive             dry run
+  python scripts/manage_runs.py <study> --archive --apply     actually archive
+  python scripts/manage_runs.py <study> --restore --apply     actually restore (remove status tag)
 
 --archive/--restore are mutually exclusive and one is required.
 --apply is required to write anything; without it the script only lists
@@ -51,31 +51,32 @@ def manage_runs():
 
     if len(args) != 1 or len(mode_flags) != 1:
         sys.exit(
-            "Usage: python scripts/manage_runs.py <research_question> "
+            "Usage: python scripts/manage_runs.py <study> "
             "--archive|--restore [--apply]"
         )
 
-    research_question = args[0]
-    if not re.match(r"^RQ\d+$", research_question):
-        sys.exit(f"Invalid research question '{research_question}'. Expected format: RQ1, RQ2, ...")
+    study = args[0]
+    if not re.match(r"^[A-Za-z0-9_]+$", study):
+        sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. RQ3, threshold_density).")
 
     mode = MODES[mode_flags[0]]
     apply = "--apply" in sys.argv
 
     set_tracking_uri()
 
+    # The tag key is still research_question, for every study (see run_batch.py)
     filter_string = (
-        f"tags.research_question = '{research_question}' "
+        f"tags.research_question = '{study}' "
         f"and tags.run_type = 'simulation' and tags.status = '{mode['status_filter']}'"
     )
     runs = mlflow.search_runs(experiment_names=["Thesis"], filter_string=filter_string)
 
     if runs.empty:
-        print(f"No {mode['status_filter']} simulation runs found for {research_question}.")
+        print(f"No {mode['status_filter']} simulation runs found for {study}.")
         return
 
     name_col = "tags.mlflow.runName"
-    print(f"{len(runs)} {mode['status_filter']} run(s) for {research_question}:")
+    print(f"{len(runs)} {mode['status_filter']} run(s) for {study}:")
     for _, run in runs.iterrows():
         name = run[name_col] if name_col in run.index else run["run_id"]
         print(f"  {run['run_id']}  {name}")
@@ -91,7 +92,7 @@ def manage_runs():
         else:
             client.delete_tag(run_id, "status")
 
-    print(f"\n{mode['past_participle']} {len(runs)} run(s) for {research_question}.")
+    print(f"\n{mode['past_participle']} {len(runs)} run(s) for {study}.")
 
 
 if __name__ == "__main__":

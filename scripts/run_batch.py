@@ -1,26 +1,34 @@
 """
-Batch runner: runs the grid search for one or more research questions back
-to back, so a full sweep (e.g. RQ1-RQ4) can be kicked off before going to
-bed and checked on in the morning.
+Batch runner: runs the grid search for one or more studies back to back,
+so a full sweep (e.g. RQ1-RQ4) can be kicked off before going to bed and
+checked on in the morning.
 
-The research questions to run are given as CLI arguments; the design YAML
-for each is assumed to live at experiments/<rq, lowercased>/design.yaml
-(or design_dev.yaml with --dev). For each research question, every
-combination in its design YAML's grid is written to a temp config and run
-through src/main.py.
+A study is a set of simulations defined by experiments/<study, lowercased>/design.yaml.
+A research question (RQ1, RQ2, ...) is one kind of study; a side study
+(e.g. threshold_density) is another. Names may use letters, digits and
+underscores.
+
+The studies to run are given as CLI arguments; the design YAML for each is
+assumed to live at experiments/<study, lowercased>/design.yaml (or
+design_dev.yaml with --dev). For each study, every combination in its design
+YAML's grid is written to a temp config and run through src/main.py.
+
+Each run is tagged in MLflow with the study name. The tag key is still
+"research_question" (kept so existing runs and filters keep working), even
+when the study is not a research question.
 
 Progress and subprocess output are logged (with timestamps) to both the
-console and experiments/logs/<timestamp>.log. If a research question fails,
-it's recorded and the batch moves on to the next one rather than aborting
-the whole night.
+console and experiments/logs/<timestamp>.log. If a study fails, it's
+recorded and the batch moves on to the next one rather than aborting the
+whole night.
 
 Usage:
-  python scripts/run_batch.py RQ1 RQ2 RQ3 [--dev] [--shutdown]
+  python scripts/run_batch.py RQ1 RQ2 threshold_density [--dev] [--shutdown]
                                                           simulations only
 
 Dev vs production configs
 --------------------------
-Each research question has up to two design YAMLs under experiments/rqN/:
+Each study has up to two design YAMLs under experiments/<study>/:
 
   design.yaml      — points at experiments/base.yaml (production scale:
                       simulation_time=3600, warm_up_time=300, n_agents=2000).
@@ -30,10 +38,10 @@ Each research question has up to two design YAMLs under experiments/rqN/:
                       base.yaml with simulation_time, warm_up_time and
                       n_agents scaled down ~10x. Same grid as design.yaml.
                       Used (pass --dev) to get a fast (minutes, not hours)
-                      run during the day, just to build/debug the RQ's
+                      run during the day, just to build/debug the study's
                       analysis script (plot types, colors, axis ranges)
                       against real-shaped data before waiting on the
-                      overnight production run. Not every research question
+                      overnight production run. Not every study
                       has one — those are SKIPPED when --dev is passed.
 
   Note: dev-scale R-gap magnitude and convergence timing will differ
@@ -43,7 +51,7 @@ Each research question has up to two design YAMLs under experiments/rqN/:
 
 Multi-seed evaluation
 ---------------------
-For each research question, every hyperparameter combination is evaluated across
+For each study, every hyperparameter combination is evaluated across
 multiple random seeds by including ``seed`` as an axis in the grid. This is
 necessary because the simulation has several independent sources of randomness
 — demand generation (randomTrips), RL exploration and action selection, and
@@ -112,8 +120,8 @@ def _load_design(path):
     return base_config_path, param_specs
 
 
-def _write_temp_config(base_config_path, param_specs, combination, research_question):
-    
+def _write_temp_config(base_config_path, param_specs, combination, study):
+
     # 1. Load base config file
     with open(base_config_path) as f:
         config = yaml.safe_load(f)
@@ -122,8 +130,9 @@ def _write_temp_config(base_config_path, param_specs, combination, research_ques
     for (section, param, _), value in zip(param_specs, combination):
         config[section][param] = value
 
-    # 3. Inject research question so it is logged as an MLflow param
-    config["mode_and_flags"]["research_question"] = research_question
+    # 3. Inject the study name so it is logged to MLflow. The config field
+    # (and MLflow tag) is still called research_question, for every study.
+    config["mode_and_flags"]["research_question"] = study
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".yaml", dir=EXPERIMENTS_TMP, delete=False
@@ -152,14 +161,14 @@ def _run_combination(tmp_path):
     return process.returncode
 
 
-def _run_research_question(research_question, design_path):
+def _run_study(study, design_path):
     # 1. Extract grid combinations
     base_config_path, param_specs = _load_design(design_path)
     combinations = list(product(*[values for _, _, values in param_specs]))
     total = len(combinations)
 
     # 2. For each combination of parameters, run the simulation. Individual
-    # combination failures don't abort the research question — move on to
+    # combination failures don't abort the study — move on to
     # the next combination, same as before.
     failed = 0
     for i,combination in enumerate(combinations, start=1):
@@ -169,7 +178,7 @@ def _run_research_question(research_question, design_path):
         )
         log.info("--- [%d/%d] %s ---", i, total, combo_str)
 
-        tmp_path = _write_temp_config(base_config_path, param_specs, combination, research_question)
+        tmp_path = _write_temp_config(base_config_path, param_specs, combination, study)
         try:
             # Exit code different from 0: the simulation crashed
             if _run_combination(tmp_path) != 0:
@@ -184,47 +193,47 @@ def _run_research_question(research_question, design_path):
 
 
 def main():
-    # 1. Research questions to run tonight are passed as CLI args, e.g.
-    # `python scripts/run_batch.py RQ1 RQ2 RQ3`
-    research_questions = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
-    if not research_questions:
-        sys.exit("Usage: python scripts/run_batch.py RQ1 RQ2 ... [--dev] [--shutdown]")
-    for research_question in research_questions:
-        if not re.match(r"^RQ\d+$", research_question):
-            sys.exit(f"Invalid research question '{research_question}'. Expected format: RQ1, RQ2, ...")
+    # 1. Studies to run tonight are passed as CLI args, e.g.
+    # `python scripts/run_batch.py RQ1 RQ2 threshold_density`
+    studies = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
+    if not studies:
+        sys.exit("Usage: python scripts/run_batch.py <study> [<study> ...] [--dev] [--shutdown]")
+    for study in studies:
+        if not re.match(r"^[A-Za-z0-9_]+$", study):
+            sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. RQ3, threshold_density).")
 
     dev = "--dev" in sys.argv
 
-    # 2. Track outcome of each research question to print a summary at the end
+    # 2. Track outcome of each study to print a summary at the end
     results = []
 
-    for research_question in research_questions:
+    for study in studies:
         design_name = "design_dev.yaml" if dev else "design.yaml"
-        design_path = BASE_DIR / "experiments" / research_question.lower() / design_name
-        log.info("=== %s ===", research_question)
+        design_path = BASE_DIR / "experiments" / study.lower() / design_name
+        log.info("=== %s ===", study)
 
-        # 3. Skip research questions whose design YAML hasn't been written yet
+        # 3. Skip studies whose design YAML hasn't been written yet
         if not design_path.exists():
             log.info("SKIPPED: %s not found", design_path)
-            results.append((research_question, "SKIPPED"))
+            results.append((study, "SKIPPED"))
             continue
 
         try:
-            _run_research_question(research_question, design_path)
+            _run_study(study, design_path)
             status = "OK"
         except Exception as e:
-            log.exception("FAILED: %s", research_question)
+            log.exception("FAILED: %s", study)
             status = f"FAILED ({e})"
 
-        # 4. Record outcome and move on to the next research question,
+        # 4. Record outcome and move on to the next study,
         # even on failure, so one bad run doesn't block the rest of the batch
-        log.info("%s: %s", research_question, status)
-        results.append((research_question, status))
+        log.info("%s: %s", study, status)
+        results.append((study, status))
 
     # 5. Final summary of the whole batch
     log.info("=== Batch summary ===")
-    for research_question, status in results:
-        log.info("%s: %s", research_question, status)
+    for study, status in results:
+        log.info("%s: %s", study, status)
 
     # 6. Shutdown computer
     if "--shutdown" in sys.argv:

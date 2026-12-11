@@ -43,6 +43,24 @@ source(file = here("r","shared","theme.R"))
 
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ10","figures")
+out <- list(
+  plot1_mem1   = list(path = file.path(fig_dir, "plot1_agent_learning_mem1.png"),   width = 10.7, height = 9.12),
+  plot1_mem0_1 = list(path = file.path(fig_dir, "plot1_agent_learning_mem0_1.png"), width = 10.7, height = 9.12)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 ```{r}
@@ -617,24 +635,12 @@ Is better to explicitly set the dimensions
 # Tune freely per memory_level — pass a different episode vector per call.
 plot_agent_learning(memory_level_arg = 1, representative_episodes = representative_episodes_mem_1)
 
-ggsave(
-  here("r","RQ10","figures","plot1_agent_learning_mem1.png"),
-  width = 10.7,
-  height = 9.12,
-  units = "in",
-  dpi = 300
-  )
+save_plot(out$plot1_mem1)
 ```
 
 ```{r}
 #| label: plot_memory_0.1
 
 plot_agent_learning(memory_level = 0.1, representative_episodes = representative_episodes_mem_0.1)
-ggsave(
-  here("r","RQ10","figures","plot1_agent_learning_mem0_1.png"),
-  width = 10.7,
-  height = 9.12,
-  units = "in",
-  dpi = 300
-  )
+save_plot(out$plot1_mem0_1)
 ```
