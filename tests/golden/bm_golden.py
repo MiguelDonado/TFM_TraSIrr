@@ -1,46 +1,59 @@
 """
-Golden (characterization) reference for the Bush-Mosteller agent.
+Golden (characterization) reference for Bush-Mosteller through the real loop.
 
-Freezes the CURRENT behavior of agents.bush_mosteller.BMAgentok so later refactors
-can prove they change nothing.
-It does not prove BM is correct, only that its behavior hasn't changed.
+Freezes the CURRENT behavior so later refactors can prove they change
+nothing. It does not prove BM is correct, only that its behavior hasn't
+changed.
 
 How it works
 -------------
-BMAgents are trained for N_EPISODES with synthetic travel times instead of 
-SUMO: fast (seconds), fully deterministic, and isolates the learner from 
-everything around it. The training loop mirrors run_training_BM: all agents 
-select an action, the environment returns travel/waiting times, then all
-agents update
+Runs the production pieces, with a fast synthetic simulator instead of SUMO:
 
-Synthetic environment
-----------------------
+    run_days(BMPopulation(...), BPRSimulator(...), recorder, N_EPISODES)
+
+so it covers BMAgent (the learning rule), BMPopulation (creating agents,
+drawing heterogeneous γ, decide / learn) and run_days (the order of the
+calls). Fast (seconds), fully deterministic, numpy only (CI installs only
+numpy). The recorder reads what happened through the public interfaces:
+routes from the decisions, p from Population.state.
+
+Synthetic simulator (simulation/bpr_simulator.py)
+--------------------------------------------------
 Agents are split into OD groups (2, 4 and 8 routes). Within a group, each
-route has a free-flow time.
+route has a free-flow time and the travel time grows with its load (BPR):
 
-It uses a link performance function, in particular the BPR.
-Basically a link performance functions: 
-The travel time on a route is a function of the number of users on it (non-decreasing)
-
-    tt_r = ff_r · (1 + 0.15 · (load_r / cap_r)^4) · noise
+    tt_r = ff_r · (1 + 0.15 · (load_r / cap)^4) · noise
     wt   = (tt_r - ff_r) · U(0.2, 0.6)        (part of the delay spent stopped)
+
+with ff_r = 300 · (1 + 0.15 · r) and cap = agents in the group / routes.
 
 Scenarios
 ---------
 baseline                γ=1 (perfect memory) without Bounded Rationality extensions
 fast_learning           high learning rate, low memory, without Bounded Rationality
-                        extensions. To exercise the: 
-                        the old_chosen >= 0.999 branch of _penalise_chosen 
-heterogeneous_memory    per-agent γ ~ Beta(1, 1)
+                        extensions. To exercise the:
+                        the old_chosen >= 0.999 branch of _penalise_chosen
+heterogeneous_memory    per-agent γ ~ Beta(1, 1), drawn by BMPopulation
+                        (memory_mean 0.5, memory_concentration 2)
 reliability_waiting     θ, φ > 0 (risk-averse and waiting-time averse drivers)
 nonlinear               nonlinear response
 
 Recorded per scenario: the route chosen by every agent each episode, and
 every agent's p after each update (NaN-padded to 8 routes)
 
+Reference history
+-----------------
+T1 step 3g (2026-12-11): the test moved from its own loop and environment
+to run_days + BMPopulation + BPRSimulator. Four scenarios kept their arrays
+unchanged (proof that BM behaves the same). heterogeneous_memory was
+re-recorded: the old test drew γ itself, from the same rng as the
+environment, so it never exercised the production γ draw; now BMPopulation
+draws it, exactly as in production. The previous reference is kept in the
+TFM vault (bm_golden_antes_3g.npz).
+
 Usage
 -----
-Two modes. 
+Two modes.
 1) Only when you want to change the reference, e.g. after an intended change to the model
     python tests/golden/bm_golden.py            record the reference (overwrites)
 2) Compares the new results against it.
@@ -62,13 +75,17 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from agents.bush_mosteller import BMAgent
+from domain import AgentInfo, RouteSet
+from loop import run_days
+from population.bm import BMPopulation
+from simulation.bpr_simulator import BPRSimulator
 
 GOLDEN_FILE = Path(__file__).with_name("bm_golden.npz")
 
@@ -89,75 +106,82 @@ SCENARIOS = {
     "nonlinear": dict(beta=0.3, gamma=0.8, theta=0.5, phi=0.2, nonlinear=True, tau=0.1),
 }
 
-def _build_agents(params, rng):
-    agents = []
-    groups = []  # group index of each agent (same length and order than agents)
-                 # group refers to an OD pair. Each agent belongs to some OD pair
+
+def _build_network():
+    """
+    Output: agents (list of AgentInfo, all post-warm-up), routes (RouteSet),
+            free_flow and capacity per OD for BPRSimulator.
+            One OD per group; agents numbered agent_0, agent_1, ... in group order.
+    """
+    agents, routes, free_flow, capacity = [], {}, {}, {}
     i = 0
     for g, (n_routes, n_agents) in enumerate(OD_GROUPS):
+        od = (f"origin_{g}", f"destination_{g}")
+        routes[od] = list(range(n_routes))
+        free_flow[od] = 300.0 * (1 + 0.15 * np.arange(n_routes))
+        capacity[od] = n_agents / n_routes
         for _ in range(n_agents):
-            gamma = rng.beta(1,1) if params["gamma"] == "beta(1,1)" else params["gamma"]
-            agents.append(
-                BMAgent(
-                    agent_id=f"agent_{i}",
-                    routes=list(range(n_routes)),
-                    seed=MASTER_SEED+i,  # distinct seed per agent like factory.py
-                    warm_up=WARM_UP,
-                    beta=params["beta"],
-                    gamma=gamma,
-                    epsilon=EPSILON,
-                    departure_time=0,
-                    post_warm_up=True,
-                    reliability_sensitivity=params["theta"],
-                    waiting_time_sensitivity=params["phi"],
-                    nonlinear_stimulus=params["nonlinear"],
-                    stimulus_tau=params["tau"]
-                )
-            )
-            groups.append(g)
+            agents.append(AgentInfo(f"agent_{i}", od[0], od[1], 0, True))
             i += 1
-    return agents, np.array(groups)
+    return agents, RouteSet(routes), free_flow, capacity
 
-def _environment(actions, groups, rng):
-    """Synthetic travel and waiting times for one episode (BPR congestion + noise)"""
-    travel_times = np.empty(len(actions))
-    waiting_times = np.empty(len(actions))
-    for g, (n_routes, n_agents) in enumerate(OD_GROUPS):
-        # np.flatnonzero (returns the indices where value is nonzero/false)
-        members = np.flatnonzero(groups == g)   # indices of agents in group g
-        free_flow = 300.0 * (1 + 0.15 * np.arange(n_routes))
-        capacity = n_agents / n_routes
-        # np.bincount: Counter for integer values
-        # Array containing the number of agents on each route
-        load = np.bincount(actions[members], minlength=n_routes)
-        route_tt = free_flow * (1 + 0.15 * (load / capacity) ** 4)
-        for a in members:
-            r = actions[a]
-            tt = route_tt[r] * rng.lognormal(0.0, 0.1)
-            travel_times[a] = tt
-            waiting_times[a] = max(0.0, tt - free_flow[r]) * rng.uniform(0.2, 0.6)
-    return travel_times, waiting_times
+
+def _cfg(params):
+    """BM parameters as BMPopulation expects them (the global config in production)."""
+    heterogeneous = params["gamma"] == "beta(1,1)"
+    return SimpleNamespace(
+        seed=MASTER_SEED,
+        warm_up=WARM_UP,
+        learning_rate=params["beta"],
+        memory_level=None if heterogeneous else params["gamma"],
+        epsilon=EPSILON,
+        heterogeneous_memory=heterogeneous,
+        # Beta(1, 1): a = mean · concentration = 1, b = (1 − mean) · concentration = 1
+        memory_mean=0.5,
+        memory_concentration=2.0,
+        reliability_sensitivity=params["theta"],
+        waiting_time_sensitivity=params["phi"],
+        nonlinear_stimulus=params["nonlinear"],
+        stimulus_tau=params["tau"],
+        # Never stop early: always N_EPISODES days
+        tolerance_stopping_rule=0.01,
+        k_no_change=10**9,
+    )
+
+
+class _Recorder:
+    """
+    Stands in for Record (which needs pandas). Same add_day signature.
+    Keeps, per day, the route of every agent (from the decisions) and its p
+    after the update (from Population.state, one row per agent and route).
+    """
+
+    def __init__(self, agent_ids):
+        self.position = {agent_id: k for k, agent_id in enumerate(agent_ids)}
+        self.actions = []
+        self.p = []
+
+    def add_day(self, day, decisions, trips, state, sim_outputs):
+        self.actions.append([decisions[a].route for a in self.position])
+        p = np.full((len(self.position), MAX_ROUTES), np.nan)
+        for row in state:
+            p[self.position[row["agent_id"]], row["route_id"]] = row["p"]
+        self.p.append(p)
+
 
 def run_scenario(index, params):
-    # One rng for the environment (agents own their own rngs)
-    rng = np.random.default_rng([MASTER_SEED, index])
-    agents, groups = _build_agents(params, rng)
-    n_agents = len(agents)
+    agents, routes, free_flow, capacity = _build_network()
 
-    # Creates a 2D array
-    # Difference between np.empty and np.full is the values
-    # they used to initialize the arrays
-    actions_log = np.empty((N_EPISODES, n_agents), dtype=np.int64)
-    p_log = np.full((N_EPISODES, n_agents, MAX_ROUTES), np.nan)
+    population = BMPopulation(_cfg(params), agents, routes)
+    simulator = BPRSimulator(
+        agents, routes, free_flow, capacity, seed=[MASTER_SEED, index]
+    )
+    recorder = _Recorder([a.id for a in agents])
 
-    for e, episode in enumerate(range(1, N_EPISODES + 1)):
-        actions = np.array([agent.select_action() for agent in agents])
-        travel_times, waiting_times = _environment(actions, groups, rng)
-        for a, agent in enumerate(agents):
-            agent.update(int(actions[a]), float(travel_times[a]), float(waiting_times[a]), episode)
-            p_log[e, a, : agent.n_routes] = agent.p
-        actions_log[e] = actions
+    run_days(population, simulator, recorder, N_EPISODES)
 
+    actions_log = np.array(recorder.actions, dtype=np.int64)
+    p_log = np.array(recorder.p)
     return actions_log, p_log
 
 def run_all():

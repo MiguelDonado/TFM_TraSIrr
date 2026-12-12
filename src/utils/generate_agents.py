@@ -8,7 +8,7 @@ demand_from_count(n_agents) → (agents, unique_ods)
     agents      — list of dicts with keys: id, origin, destination,
                   departure_time, post_warm_up
     unique_ods  — unique (origin, dest) pairs in the OD pool, needed by
-                  Scenario to compute k alternative routes
+                  simulation.routes.compute_routes to compute k alternative routes
 
 generate_agents — runs randomTrips internally on every call to produce a
     fresh OD sample for the requested warmup/post-warmup agent counts.
@@ -39,7 +39,7 @@ RQ4 network reset
 When config.degradation_start_episode > 0, generate_agents() resets the
 live network file (config.network) to config.network_normal before doing
 anything else. This is the earliest point config.network is read anywhere
-in the pipeline (demand generation runs before Scenario/route computation),
+in the pipeline (demand generation runs before route computation),
 so it guarantees a clean "normal" starting state regardless of how the
 previous run on this config ended (including a crash mid-degradation).
 
@@ -53,7 +53,7 @@ sample_ods normalizes the counts across pairs and draws n_agents total
 from that distribution, the same way it would from randomTrips-derived
 counts — it does not guarantee exactly `count` agents land on that pair.
 The exact alternative routes for each pair (also given in
-config.custom_od_pairs) are consumed separately, by Scenario.compute_k_routes,
+config.custom_od_pairs) are consumed separately, by simulation.routes.compute_routes,
 which likewise skips the duarouter route search when this config field is set.
 
 """
@@ -159,7 +159,7 @@ def generate_ods_custom(n_agents, rng):
     Build the OD pool directly from config.custom_od_pairs instead of
     sampling from randomTrips output. No route-diversity screen: the caller
     picked these pairs (and their routes, consumed later by
-    Scenario.compute_k_routes) by hand.
+    simulation.routes.compute_routes) by hand.
     """
     od_space_counter = [
         ((pair["origin"], pair["destination"]), pair["count"])

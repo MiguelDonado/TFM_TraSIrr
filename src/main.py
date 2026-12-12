@@ -2,16 +2,16 @@
 Entry point for the simulation.
 
 'Simulation' here means the full multi-episode training run, not a single
-SUMO episode. One call to main() generates demand, delegates scenario setup,
+SUMO episode. One call to main() generates demand, delegates route search,
 training, output saving, and DUE convergence checks to
-utils/run_training_BM.py, logs everything to MLflow, and optionally replays
-the last episode in the SUMO GUI.
+utils/run_training.py (orchestrate_training), logs everything to MLflow, and
+optionally replays the last episode in the SUMO GUI.
 
 Execution order
 ---------------
 0. Generate agents      — sample OD pairs and departure times for config.n_agents
-1. Training             — scenario/environment/agent setup, training loop,
-                           save outputs, DUE convergence checks
+1. Training             — routes, SumoSimulator + population, day loop
+                           (run_days), save outputs, DUE convergence checks
                            (BM and duaIterate benchmark)
 2. MLflow               — log parameters, metrics, and artifacts
 3. GUI replay           — optional, replays the last episode then exits
@@ -49,7 +49,7 @@ def main():
         agents, unique_ods = demand_from_count(config.n_agents)
 
         # -----------------------------
-        # 1. TRAINING (scenario, environment, agents, training loop,
+        # 1. TRAINING (routes, simulator, population, day loop,
         #    save output, DUE convergence)
         # -----------------------------
         orchestrate_training(
