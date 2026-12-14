@@ -37,7 +37,6 @@ from config.paths import (
     AGENTS_OD,
     AGENTS_OD_ALL,
     EDGEDATA_XML,
-    FCD_XML,
     MEANDATA,
     OD_MATRIX_DIR,
     OD_MATRIX_INTERVALS,
@@ -193,10 +192,7 @@ class Scenario:
                 "summary-output": SUMMARY_XML,
                 "vehroute-output": VEHROUTE_XML,
                 "vehroute-output.exit-times": "true",
-                "fcd-output": FCD_XML,
-                "fcd-output.attributes": "x,y",
             },
-            device_outputs={"device.fcd.probability": "0.2"},
         )
         return SUMO_CONF
 

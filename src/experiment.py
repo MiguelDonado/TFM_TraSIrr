@@ -4,7 +4,7 @@ Per-episode data collection and end-of-run persistence for the BM simulation.
 Implements a two-phase pattern used inside the training loop:
 
   1. Per-episode  — parse SUMO XML outputs and agent state, accumulate
-                    into eight in-memory lists (one per data stream).
+                    into seven in-memory lists (one per data stream).
   2. End-of-run   — flush all lists to parquet files under data/.
 
 Data streams managed
@@ -12,7 +12,6 @@ Data streams managed
 aggregated   — episode-level statistics (mean speed, travel time…)
 vehroute     — per-vehicle, per-edge exit times
 trips_info   — per-vehicle trip summary (duration, length, time_loss)
-fcd          — sampled vehicle XY positions across timesteps
 edgedata     — per-edge density and flow per time interval
 actions      — route index chosen by each agent per episode
 rewards      — travel time received by each agent per episode
@@ -34,7 +33,7 @@ Post-warm-up filtering
 Warm-up agents (agent.post_warm_up is False, a common Learner field) are
 excluded from every per-agent stream, so nothing downstream (DUE
 convergence, plots) needs to re-apply that filter itself:
-  - vehroute, trips_info, fcd  — parsed from raw SUMO XML (all vehicles),
+  - vehroute, trips_info       — parsed from raw SUMO XML (all vehicles),
                                  then filtered post-parse by vehicle_id.
   - actions, rewards, BM_results — filtered at generation time, since each
                                  row is built directly from an agent that
@@ -66,8 +65,6 @@ from config.paths import (
     BM_STATE_PATHS,
     EDGEDATA_PARQUET,
     EDGEDATA_XML,
-    FCD_PARQUET,
-    FCD_XML,
     REWARDS,
     ROUTES,
     STATISTICS_PARQUET,
@@ -83,7 +80,6 @@ from parsing.parser import Parser
 from parsing.sumo_outputs import (
     parse_aggregated_data,
     parse_edgedata,
-    parse_fcd,
     parse_section_to_raw_strings,
     parse_trips_info,
     parse_vehroute,
@@ -113,10 +109,6 @@ def prepare_data(episode, actions, rewards, agents):
         rows = parse_trips_info(episode, TRIPS_INFO_XML),
         post_warm_up_ids = post_warm_up_ids
     )
-    fcd_result = _filter_post_warm_up(
-        rows = parse_fcd(episode),
-        post_warm_up_ids = post_warm_up_ids
-    )
     # network aggregate, no agent dimension — never filtered
     edgedata_result = parse_edgedata(episode, EDGEDATA_XML)
 
@@ -127,7 +119,6 @@ def prepare_data(episode, actions, rewards, agents):
         "aggregated_result": aggregated_result,
         "vehroute_result": vehroute_result,
         "trips_info_result": trips_info_result,
-        "fcd_result": fcd_result,
         "edgedata_result": edgedata_result,
         "actions_result": actions,
         "rewards_result": rewards
@@ -153,7 +144,6 @@ def accumulate_results(results, result):
         "aggregated": ("aggregated_result", "append"),
         "vehroute": ("vehroute_result", "extend"),
         "trips_info": ("trips_info_result", "extend"),
-        "fcd": ("fcd_result", "extend"),
         "edgedata": ("edgedata_result", "extend"),
         "actions": ("actions_result", "extend"),
         "rewards": ("rewards_result", "extend"),
@@ -170,7 +160,6 @@ def save_processed_data(results):
         "aggregated": STATISTICS_PARQUET,
         "vehroute": VEHROUTE_PARQUET,
         "trips_info": TRIPS_INFO_PARQUET,
-        "fcd": FCD_PARQUET,
         "edgedata": EDGEDATA_PARQUET,
         "actions": ACTIONS,
         "rewards": REWARDS,
@@ -183,14 +172,7 @@ def save_processed_data(results):
 
     for key, path in mapping.items():
         df = pd.DataFrame(results[key])
-        # Extra code to make fcd smaller
-        if key == "fcd":
-            categorical_cols = ["vehicle_id"]
-            for col in categorical_cols:
-                df[col] = df[col].astype("category")
-            df.to_parquet(path, compression="zstd", compression_level=9)
-        else:
-            df.to_parquet(path, engine="pyarrow")
+        df.to_parquet(path, engine="pyarrow")
 
 
 ########################################

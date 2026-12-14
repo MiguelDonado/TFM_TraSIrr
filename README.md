@@ -121,7 +121,7 @@ The traffic assignment model actually implemented in this project, alongside the
 
 The program is split into two parts.
 
-**1. Simulation and Tracking.** Experiments are defined as YAML configuration files under `experiments/`. `run_batch.py` runs the simulations for a given experiment; once finished, all the resulting output data and metrics are saved and tracked by MLflow. The MLflow UI (`localhost:5000`) is where the runs that were performed can be inspected — this is also where runs are marked as **active**, meaning they're considered ready to be analyzed. `run_analysis.py` then pulls the data for the active runs and prepares it for the second part.
+**1. Simulation and Tracking.** Experiments are defined as YAML configuration files under `experiments/`. `run_batch.py` runs the simulations for a given experiment; once finished, all the resulting output data and metrics are saved and tracked by MLflow. The MLflow UI (`localhost:5000`) is where the runs that were performed can be inspected — this is also where runs are marked as **active** (or automatically, with `run_batch.py --promote`), meaning they're considered ready to be analyzed. `run_analysis.py` then pulls the data for the active runs and prepares it for the second part.
 
 **2. Data Science.** This part is not containerized — it consists of R scripts, mostly automated, that take the data prepared by `run_analysis.py` and produce the plots for each research question.
 
@@ -318,7 +318,7 @@ docker compose up -d
 # SCRIPTS THAT CAN BE RUN
 ##########################
 # a) Run simulations experiments in batch
-docker compose exec app python scripts/run_batch.py RQ1 RQ2 RQ3 [--dev] 
+docker compose exec app python scripts/run_batch.py RQ1 RQ2 RQ3 [--dev] [--promote] [--archive-previous] [--shutdown]
 
 # b) Manage "status" of runs in mlflow
 docker compose exec app python scripts/manage_runs.py <research_question> --archive --apply     actually archive
@@ -335,7 +335,7 @@ docker compose down
 Once the compose project is up, after running `docker compose up -d`, you can access the MLflow UI at: [http://localhost:5000](http://localhost:5000)
 
 Each script above has a full usage guide in its own module docstring — open the file directly (top of the file, before any code) for all available flags and options:
-- `scripts/run_batch.py` — running simulation batches, `--dev`/`--shutdown` flags, dev vs. production designs
+- `scripts/run_batch.py` — running simulation batches, `--dev`/`--promote`/`--archive-previous`/`--shutdown` flags, dev vs. production designs
 - `scripts/run_analysis.py` — the active-run lifecycle and what gets prepared for R
 - `scripts/manage_runs.py` — bulk archive/restore usage
 - `scripts/start_mlflow.py` — running the MLflow UI outside Docker

@@ -5,7 +5,7 @@ write_sumo_conf(...)
     Generates a .sumocfg file. All sections except net_file and seed are
     optional, so callers only include what they need:
       - demand calibration passes only summary-output
-      - main simulation passes all outputs (tripinfo, vehroute, fcd, etc.)
+      - main simulation passes all outputs (tripinfo, vehroute, etc.)
     This avoids maintaining multiple functions to write config files for different contexts.
 
 write_meandata_file(...)

@@ -2,7 +2,19 @@
 Prepare the data used by an analysis's R scripts.
 
 Usage:
-  python scripts/run_analysis.py <analysis>   e.g. RQ2 
+  python scripts/run_analysis.py <analysis>   e.g. RQ2
+
+  With a memory limit (if the pull goes over 6G, Linux kills only this
+  script, instead of the whole computer freezing):
+  systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 python scripts/run_analysis.py <analysis>
+    MemoryMax=6G      max RAM the script can use
+    MemorySwapMax=0   don't spill into swap (otherwise the computer slows
+                      down to a crawl instead of the script being killed)
+
+  Docker: systemd-run only works when running the script locally, not
+  inside the container (`docker compose exec app ...`), where it isn't
+  available. To limit memory there, set a memory limit on the app service
+  in docker-compose.yml instead (e.g. mem_limit: 6g).
 
 <analysis> is the name of a folder under r/ (e.g. RQ3, or any side analysis)
 that contains a data.yaml spec. The spec says which MLflow runs to read,
@@ -43,11 +55,12 @@ tag goes through three states over its lifetime:
 
 The (no tag) -> "active" promotion is done by hand in the MLflow UI, on
 purpose — it's the checkpoint where a run is actually looked at before
-being trusted in a report. The (no tag) -> "archived" is also done by hand
-in the MLflow UI.
+being trusted in a report. For a sweep already known to be final, it can
+be skipped with run_batch.py --promote (runs become active when they finish).
+The (no tag) -> "archived" is also done by hand in the MLflow UI.
 The "active" -> "archived" and "archived" -> "no status" is bulk, via
-scripts/manage_runs.py, since doing that one run at a time in the UI is
-tedious for a full grid.
+scripts/manage_runs.py (or run_batch.py --archive-previous), since doing
+that one run at a time in the UI is tedious for a full grid.
 
 Runs logged with config_name = "development" (e.g. from a design_dev.yaml
 sweep) are also excluded, so dev-scale runs never mix into the report.

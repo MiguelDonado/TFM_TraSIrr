@@ -30,6 +30,9 @@ python src/main.py <config.yaml>
 
 ---
 
+For the full process (create a study → run → promote → pull data → analyze in R),
+see /home/miguel/6.Projects/Thesis/Docs/experiments_workflow.md
+
 ## 2. Run analysis (R, plots) manually
 See module docstring /home/miguel/6.Projects/Thesis/scripts/run_analysis.py
 
