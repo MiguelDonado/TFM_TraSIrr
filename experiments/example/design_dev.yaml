@@ -1,0 +1,15 @@
+# Dev version of the example study (small scale, fast). Run it with:
+#   python scripts/run_batch.py example --dev
+
+base_config: experiments/base_dev.yaml
+
+grid:
+  randomness:
+    seed:
+      - 5
+  demand:
+    n_agents:
+      - 200
+  due_convergence:
+    duaIterate_max_iterations:
+      - 1

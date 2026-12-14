@@ -1,3 +1,4 @@
+1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
 1. API for R-gap.
 2. check the janux route generator from the polaco guys.
 3. Lo de gestionar los runs/experiments, y el tema de active y todo eso creo que se puede hacer mas facil

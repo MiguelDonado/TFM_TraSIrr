@@ -43,6 +43,11 @@
          - **running**: Vehicles in the network (like the warm-up plot)
          - **halting**: Vehicles that are stopped (most direct network-wide congestion signal, the total number of vehicles queuing)
          - **meanSpeed**: Average speed in the network
+    2. **Heatmap**: Heatmap with episodes on the x-axis, with interval groups on the y-axis and the value for the cells some of the following options:
+       - nºvehicles in the network
+       - mean speed
+       - halting (stopped) vehicles.
+    Interpretation: The nº vehicles/mean speed/halting should get worse over time interval, and improve over episodes.  
 
 - **Question**: Gain insights about spatial congestion.
 - **Approaches**:
@@ -87,10 +92,9 @@
    2. **Quantitative metric**: 
       1. Percentage of converged seed (R-gap threshold 5%). 
         - Specifics: 
-          - Only look at the last episode.
+          - Only look at the last episode (mean over window of last episodes was an option, but I decided it is better to just stick with the last episode, cuz if last episode is a spike, then I should not consider it as converged even if last episodes were correct).
           - Use a high number of seeds.
           - We do not care about negative values. Cuz with high congestion we get all positive values, or very close
-        - I can do a permutation test, in order to check if it converges towards DUE or not.
 2. SECOND PLOT
    1. **Claim**: All time intervals improve at roughly the same time || No diagonal pattern by which later intervals take longer
    2. **Quantitative metric**:
@@ -184,15 +188,42 @@ FIRST PLOT
          - **Adaptation time:** episodes after the disruption starts until the group-1 share falls below 10% of its pre-disruption level.
 ## RQ5 (LEARNING RATE)
 FIRST PLOT
-   1. **Claim**: Higher learning rate -> Higher final R-gap and faster convergence
-   2. **Quantitative metric**: 
-      1. Boxplot of final R-gap: The learning rates are the categories
-      2. Convergence episode: Boxplot of last episode number
-      SECOND PLOT
-   1. **Claim**: Higher learning rate -> More spread over routes (lower learning rates have more time to discover the optimal route and concentrate there)
-   2. **Quantitative metric**: 
-      1. Nº effective routes. 
-      MECHANISM
+   1. **Claim**: Regardless of the learning rate it converges in all cases.
+   2. **Quantitative metric**: Percentage of converged seed (R-gap threshold 5%). 
+        - Specifics: 
+          - Only look at the last episode (mean over window of last episodes was an option, but I decided it is better to just stick with the last episode, cuz if last episode is a spike, then I should not consider it as converged even if last episodes were correct).
+          - Use a high number of seeds.
+          - We do not care about negative values. Cuz with high congestion we get all positive values, or very close
+        - Insights: After computing it, we get that for the high congestion scenario and the learning rate = 0.9, the percentage of converged seeds it is not 100%.
+   3. **Claim**: Higher learning rate -> Higher final R-gap
+   4. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final R-gap.
+     - For more details look in /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/spearman_correlation.md, /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/permutation_test_spearm_corr.md.
+     - Specifics:
+       - Groups: The learning rate values  
+       - Statistic: Mean of within-seed spearman correlation between learning rate and final-episode R-gap. Spearman (rank-based) because the claim is monotonic ("higher LR → higher R-gap"), not linear, and it is robust to R-gap spikes.
+       - Computed within each seed because the OD matrix is the same across learning rates for a given seed, but differs between seeds.
+       - H0: the learning rate has no effect on the final R-gap. Under H0, the R-gaps are shuffled among each seed, and the statistic is recomputed 1000 times.
+       - p-value (one-sided): share of shuffles whose statistic is at least as high as the observed one.
+       - Run separately for each congestion regime.
+     - Insights: In the high congestion scenario, the final R-gap increases with the learning rate in 9 of 10 seeds (mean ρ = 0.95, median ρ = 1, permutation p < 0.001).
+   5. **Claim**: Higher learning rate -> Faster convergence
+   6. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final episode. Equivalent to "**Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final R-gap."
+SECOND PLOT
+   1. **Claim**: Higher learning rate -> More spread over routes (lower learning rates have more time to discover the optimal route and concentrate there, with higher learning rates each agent commits early to whichever good route it happened to find).
+   2. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and the mean normalized nº effective routes (OD-level).
+      - Specifics: 
+        - There are two existing versions of the nº effective routes. We could compute it at the agent-level (agent routes probabilities) or at the OD-pair level (OD pair routes shares). Because the claim we made is about the demand of the OD pair being more dispersed among the available routes, we will choose the nº effective routes at the OD-level.
+        - We also computed the nºeff routes at the agent-level, and regardless the learning rate, all agents ended up with almost deterministic policies (that is, with most probability mass concentrated in a single route). Each agent ends up committed to one route at every LR, so the difference is in which routes agents commit to. With high LR, agents lock in early on different good routes, so the OD's flow is more spread.
+        - Part of this claim (higher learning rates do not wait for optimal route) is already confirmed and proved by the previous claim: "Higher learning rate -> Higher final R-gap". This claim and quantitative metric explains the how: the extra cost comes from flow being split over several good routes. One caveat: in DUE, flow can be legitimately split over routes of equal cost, so "more spread" isn't automatically "worse". Thats why the R-gap remains the measure of quality.
+        - The mean over OD pairs is unweighted (all OD pairs have a similar demand).
+
+
+
+
+
+
+
+MECHANISM
    1. **Claim**: Higher learning rates lead to an earlier commitment with one route, whereas lower learning rates updates are smaller and takes longer
    2. **Quantitative metric**:
       1. Commitment time: First episode at which an agent's highest route probability exceeds 0.9. Report median over agents per run. For all runs you can aggregate again, and take the median or mean... Agents that never reach 0.9 have no commitment time, so report their share separately 
