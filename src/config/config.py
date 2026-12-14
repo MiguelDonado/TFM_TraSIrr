@@ -194,6 +194,7 @@ class Config:
     config_name: str
     algorithm: str
     research_question: str = ""
+    promote: bool = False
     episodes_gui: set[int] = field(default_factory=lambda: {})
     network_normal: str = ""
     network_degraded: str = ""

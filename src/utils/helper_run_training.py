@@ -14,7 +14,6 @@ def initialize_variables():
         "aggregated": [],
         "vehroute": [],
         "trips_info": [],
-        "fcd": [],
         "edgedata": [],
         "actions": [],
         "rewards": [],

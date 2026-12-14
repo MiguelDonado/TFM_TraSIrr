@@ -23,8 +23,20 @@ recorded and the batch moves on to the next one rather than aborting the
 whole night.
 
 Usage:
-  python scripts/run_batch.py RQ1 RQ2 threshold_density [--dev] [--shutdown]
-                                                          simulations only
+  python scripts/run_batch.py RQ1 RQ2 threshold_density [--dev] [--promote]
+                              [--archive-previous] [--shutdown]
+
+Promoting runs
+--------------
+Only runs tagged status = "active" are analyzed (see run_analysis.py).
+
+  --promote           each run tags itself status=active when it finishes
+                      (crashed runs stay untagged). For sweeps you already
+                      know are final, so they skip the manual promotion in
+                      the MLflow UI.
+  --archive-previous  at the start of each study, before any new run exists,
+                      archive its currently active runs. Independent of
+                      --promote. Not allowed with --dev.
 
 Dev vs production configs
 --------------------------
@@ -71,11 +83,14 @@ from datetime import datetime
 from itertools import product
 from pathlib import Path
 
+import mlflow
 import yaml
+from mlflow import MlflowClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from config.paths import BASE_DIR, EXPERIMENTS_TMP, ensure_dirs
+from mlflow_tracking.utils import set_tracking_uri
 
 # 1. Create every directory the batch run needs (e.g. experiments/tmp) up
 # front — on a fresh checkout/container these don't exist yet, and
@@ -120,7 +135,7 @@ def _load_design(path):
     return base_config_path, param_specs
 
 
-def _write_temp_config(base_config_path, param_specs, combination, study):
+def _write_temp_config(base_config_path, param_specs, combination, study, promote):
 
     # 1. Load base config file
     with open(base_config_path) as f:
@@ -133,6 +148,8 @@ def _write_temp_config(base_config_path, param_specs, combination, study):
     # 3. Inject the study name so it is logged to MLflow. The config field
     # (and MLflow tag) is still called research_question, for every study.
     config["mode_and_flags"]["research_question"] = study
+    # --promote: the run tags itself status=active once it finishes
+    config["mode_and_flags"]["promote"] = promote
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".yaml", dir=EXPERIMENTS_TMP, delete=False
@@ -161,7 +178,23 @@ def _run_combination(tmp_path):
     return process.returncode
 
 
-def _run_study(study, design_path):
+def _archive_active_runs(study):
+    """Tag every active simulation run of the study as archived. Returns how many."""
+    set_tracking_uri()
+    runs = mlflow.search_runs(
+        experiment_names=["Thesis"],
+        filter_string=(
+            f"tags.research_question = '{study}' and tags.run_type = 'simulation' "
+            "and tags.status = 'active'"
+        ),
+    )
+    client = MlflowClient()
+    for run_id in runs["run_id"]:
+        client.set_tag(run_id, "status", "archived")
+    return len(runs)
+
+
+def _run_study(study, design_path, promote):
     # 1. Extract grid combinations
     base_config_path, param_specs = _load_design(design_path)
     combinations = list(product(*[values for _, _, values in param_specs]))
@@ -178,7 +211,7 @@ def _run_study(study, design_path):
         )
         log.info("--- [%d/%d] %s ---", i, total, combo_str)
 
-        tmp_path = _write_temp_config(base_config_path, param_specs, combination, study)
+        tmp_path = _write_temp_config(base_config_path, param_specs, combination, study, promote)
         try:
             # Exit code different from 0: the simulation crashed
             if _run_combination(tmp_path) != 0:
@@ -197,12 +230,20 @@ def main():
     # `python scripts/run_batch.py RQ1 RQ2 threshold_density`
     studies = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
     if not studies:
-        sys.exit("Usage: python scripts/run_batch.py <study> [<study> ...] [--dev] [--shutdown]")
+        sys.exit(
+            "Usage: python scripts/run_batch.py <study> [<study> ...] "
+            "[--dev] [--promote] [--archive-previous] [--shutdown]"
+        )
     for study in studies:
         if not re.match(r"^[A-Za-z0-9_]+$", study):
             sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. RQ3, threshold_density).")
 
     dev = "--dev" in sys.argv
+    promote = "--promote" in sys.argv
+    archive_previous = "--archive-previous" in sys.argv
+    if dev and archive_previous:
+        sys.exit("--archive-previous can't be used with --dev: dev runs never become active, "
+                 "so it would archive the final runs without replacing them.")
 
     # 2. Track outcome of each study to print a summary at the end
     results = []
@@ -219,7 +260,13 @@ def main():
             continue
 
         try:
-            _run_study(study, design_path)
+            # Archive the previous final runs before any new run exists, so the
+            # new ones can't be archived by mistake. Inside the try: if MLflow
+            # fails here, the study is marked FAILED and not run.
+            if archive_previous:
+                n = _archive_active_runs(study)
+                log.info("Archived %d previously active run(s) of %s", n, study)
+            _run_study(study, design_path, promote)
             status = "OK"
         except Exception as e:
             log.exception("FAILED: %s", study)

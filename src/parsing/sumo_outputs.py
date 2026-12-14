@@ -9,7 +9,6 @@ Function              Source file          Key columns returned
 parse_aggregated_data statistics.xml       episode-level scalar metrics
 parse_vehroute        vehroute.xml         vehicle_id, edge, exit_times
 parse_trips_info      tripsinfo.xml        vehicle_id, duration, time_loss, waiting_time
-parse_fcd             fcd-export.xml       vehicle_id, timestep, x, y
 parse_edgedata        edgedata.xml         edge, interval, density, entered
 
 XPath expressions for aggregated, vehroute, and tripsinfo are loaded
@@ -21,7 +20,7 @@ the generic Parser class and uses lxml directly.
 import yaml
 from lxml import etree
 
-from config.paths import FCD_XML, STATISTICS_XML, YAML_CONF
+from config.paths import STATISTICS_XML, YAML_CONF
 
 from .parser import Parser
 
@@ -104,13 +103,6 @@ def parse_section_to_raw_strings(parser, config_section):
     return {
         name: parser.extract_many(xpath, str) for name, xpath in config_section.items()
     }
-
-
-def parse_fcd(episode):
-    parser = Parser(FCD_XML)
-    data = parser.extract_fcd_flat(episode)
-
-    return data
 
 
 def parse_edgedata(episode, edgedata_path):

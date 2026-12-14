@@ -10,7 +10,6 @@
 # statistics  — episode-level aggregates from statistics.xml
 # vehroute    — per-vehicle, per-edge exit times from vehroute.xml
 # tripsinfo   — per-vehicle trip summary from tripsinfo.xml
-# fcd         — XY trajectory data from fcd-export.xml 
 # edgedata    — per-edge density from edgedata.xml 
 
 metrics:
@@ -31,9 +30,6 @@ metrics:
     route_lengths: "//tripinfo/@routeLength"
     time_losses: "//tripinfo/@timeLoss"
     waiting_times: "//tripinfo/@waitingTime"
-  fcd: 
-    timesteps: "//timestep"
-    vehicle: "vehicle"
   edgedata:
     id: "//edge/@id"
     density: "//edge/@density"

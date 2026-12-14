@@ -110,9 +110,6 @@ TRIPS_INFO_XML = RAW_DATA_DIR / "tripsinfo.xml"
 # File containing statistics aggregated by edge and time intervals
 EDGEDATA_XML = RAW_DATA_DIR / "edgedata.xml"
 
-# File containing XY coordinates across all timesteps and vehicles
-FCD_XML = RAW_DATA_DIR / "fcd-export.xml"
-
 
 
 # ============================================================
@@ -128,7 +125,6 @@ EDGEDATA_PARQUET = PROCESSED_DATA_DIR / "edgedata.parquet"
 STATISTICS_PARQUET = PROCESSED_DATA_DIR / "statistics.parquet"
 TRIPS_INFO_PARQUET = PROCESSED_DATA_DIR / "trips_info.parquet"
 VEHROUTE_PARQUET = PROCESSED_DATA_DIR / "vehroute.parquet"
-FCD_PARQUET = PROCESSED_DATA_DIR / "fcd.parquet"
 
 
 

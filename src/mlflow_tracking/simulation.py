@@ -65,6 +65,10 @@ def set_simulation_tags(run_id):
     mlflow.set_tag("run_type", "simulation")
     if config.research_question:
         mlflow.set_tag("research_question", config.research_question)
+    # Set by run_batch.py --promote. Reached only if the run finished, so a
+    # crashed run is never marked active.
+    if config.promote:
+        mlflow.set_tag("status", "active")
 
     # Algorithm-specific
     # Bush-Mosteller
