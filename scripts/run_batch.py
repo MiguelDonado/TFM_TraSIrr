@@ -13,9 +13,7 @@ assumed to live at experiments/<study, lowercased>/design.yaml (or
 design_dev.yaml with --dev). For each study, every combination in its design
 YAML's grid is written to a temp config and run through src/main.py.
 
-Each run is tagged in MLflow with the study name. The tag key is still
-"research_question" (kept so existing runs and filters keep working), even
-when the study is not a research question.
+Each run is tagged in MLflow with study = <study name>.
 
 Progress and subprocess output are logged (with timestamps) to both the
 console and experiments/logs/<timestamp>.log. If a study fails, it's
@@ -145,9 +143,8 @@ def _write_temp_config(base_config_path, param_specs, combination, study, promot
     for (section, param, _), value in zip(param_specs, combination):
         config[section][param] = value
 
-    # 3. Inject the study name so it is logged to MLflow. The config field
-    # (and MLflow tag) is still called research_question, for every study.
-    config["mode_and_flags"]["research_question"] = study
+    # 3. Inject the study name so it is logged to MLflow as the study tag
+    config["mode_and_flags"]["study"] = study
     # --promote: the run tags itself status=active once it finishes
     config["mode_and_flags"]["promote"] = promote
 
@@ -184,7 +181,7 @@ def _archive_active_runs(study):
     runs = mlflow.search_runs(
         experiment_names=["Thesis"],
         filter_string=(
-            f"tags.research_question = '{study}' and tags.run_type = 'simulation' "
+            f"tags.study = '{study}' and tags.run_type = 'simulation' "
             "and tags.status = 'active'"
         ),
     )

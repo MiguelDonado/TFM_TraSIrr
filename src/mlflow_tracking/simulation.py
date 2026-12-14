@@ -1,12 +1,8 @@
 """
 MLflow logging for the simulation phase of the experiment.
 
-The experiment has two run types in MLflow:
-  simulation (when running the BM training loop)  — logged here
-  analysis (when running R analysis scripts on the simulation outputs)  — logged by mlflow_tracking/analysis.py
-
-Simulation runs are linked to their analysis run via the shared
-params.research_question value.
+Every run is tagged run_type = "simulation" and, when launched by
+run_batch.py, study = <study name> (see scripts/run_batch.py).
 
 Logs
 ----
@@ -63,8 +59,8 @@ def log_simulation_mlflow(run_id):
 def set_simulation_tags(run_id):
     # Agnostic
     mlflow.set_tag("run_type", "simulation")
-    if config.research_question:
-        mlflow.set_tag("research_question", config.research_question)
+    if config.study:
+        mlflow.set_tag("study", config.study)
     # Set by run_batch.py --promote. Reached only if the run finished, so a
     # crashed run is never marked active.
     if config.promote:

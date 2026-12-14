@@ -10,7 +10,7 @@ For each value of the parameter, one after another:
      (e.g. learning_rate_0.3_snapshot_900s.png).
 Then the next value is trained, so each replay always uses the files of the run just done.
 
-The runs are logged to MLflow with research_question = "video", so they are
+The runs are logged to MLflow with study = "video", so they are
 never mixed with the study runs used in the R analysis.
 
 Usage (locally, sumo-gui is needed):
@@ -57,7 +57,7 @@ def write_config(section, name, value, seed):
     config[section][name] = value
     config["randomness"]["seed"] = seed
     config["due_convergence"]["duaIterate_max_iterations"] = 1
-    config["mode_and_flags"]["research_question"] = "video"
+    config["mode_and_flags"]["study"] = "video"
 
     with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", dir=EXPERIMENTS_TMP, delete=False) as tmp:
         yaml.dump(config, tmp, default_flow_style=False)

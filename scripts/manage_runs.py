@@ -64,9 +64,8 @@ def manage_runs():
 
     set_tracking_uri()
 
-    # The tag key is still research_question, for every study (see run_batch.py)
     filter_string = (
-        f"tags.research_question = '{study}' "
+        f"tags.study = '{study}' "
         f"and tags.run_type = 'simulation' and tags.status = '{mode['status_filter']}'"
     )
     runs = mlflow.search_runs(experiment_names=["Thesis"], filter_string=filter_string)

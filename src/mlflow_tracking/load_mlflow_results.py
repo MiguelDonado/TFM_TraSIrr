@@ -52,7 +52,7 @@ def load_artifact_across_runs(
         "DUE/BM/R-gap/refined_rgap.parquet".
         (Mirrors the directory structure logged by _log_mlflow_artifacts.)
     filter_string : str
-        MLflow search filter, e.g. "tags.run_type = 'simulation'" or "tags.research_question = 'RQ2'"
+        MLflow search filter, e.g. "tags.run_type = 'simulation'" or "tags.study = 'RQ2'"
     experiment_name : str
         Experiment to search
     params_to_attach: list[str]
