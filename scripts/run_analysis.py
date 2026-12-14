@@ -27,7 +27,7 @@ are added as columns, so each row in the combined DataFrame can be identified
 by the run (combination) it came from. run_id is always added automatically.
 
 ----- data.yaml -----
-  source: RQ3                    # research_question tag of the runs to read
+  source: RQ3                    # study tag of the runs to read
   params: [seed, learning_rate]  # MLflow params added as columns (run_id is always added)
   artifacts:                     # local name -> artifact path inside each run
     bm_rgap: DUE/BM/R-gap/rgap.parquet
@@ -126,9 +126,9 @@ def _load_spec(analysis: str) -> dict:
 
 
 def _build_filter(source: str) -> str:
-    """Active production simulation runs tagged with the given research_question."""
+    """Active production simulation runs tagged with the given study."""
     return (
-        f"tags.research_question = '{source}' and tags.run_type = 'simulation' "
+        f"tags.study = '{source}' and tags.run_type = 'simulation' "
         "and tags.status = 'active' and params.config_name = 'production'"
     )
 

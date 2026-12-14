@@ -3,7 +3,7 @@
 How a study goes from an idea to plots: **design → run → review in MLflow → pull data → analyze in R**.
 
 ```
-experiments/<study>/design.yaml  ──run_batch.py──▶  MLflow runs (tag research_question=<study>)
+experiments/<study>/design.yaml  ──run_batch.py──▶  MLflow runs (tag study=<study>)
                                                         │  review in UI, tag status=active
 r/<analysis>/data.yaml  ────────run_analysis.py──────────┘
         │
@@ -20,8 +20,6 @@ r/<analysis>/data/*.parquet  ──load_rq_data()──▶  r/<analysis>/<analys
   Names may only use letters, digits and underscores.
 - **Analysis**: a folder under `r/` that pulls the runs of a study from MLflow and makes
   the plots. 
-- The MLflow tag that stores the study name is still called `research_question`
-  (kept so old runs and filters keep working), even when the study is not an RQ.
 
 ---
 
@@ -79,7 +77,7 @@ python scripts/run_batch.py <study> --promote --archive-previous   # ...and repl
 - A crashed combination or study is logged and the batch moves on to the next one.
 - Log (console + file): `experiments/logs/<timestamp>.log`, with a summary at the end
   (`OK`, `FAILED`, `SKIPPED` if the design file doesn't exist).
-- Each run is tagged in MLflow with `research_question = <study>` (exactly as typed on
+- Each run is tagged in MLflow with `study = <study>` (exactly as typed on
   the command line, e.g. `RQ1`).
 
 ---
@@ -106,6 +104,9 @@ python scripts/manage_runs.py <study> --restore --apply    # remove the status t
 
 Dev-scale runs (`config_name = development`) are never pulled into an analysis.
 
+Runs logged before 2026-12-14 got their `study` tag from `scripts/one_off/migrate_study_tag.py`;
+they also keep the old `research_question` tag and param.
+
 ---
 
 ## 4. Pull the data: `run_analysis.py` + `data.yaml`
@@ -123,7 +124,7 @@ It reads `r/<analysis>/data.yaml`, finds the matching runs, and writes the files
 To run it with a memory limit (so a large pull can't freeze the computer), see Usage in
 the `scripts/run_analysis.py` docstring.
 
-Runs selected: `research_question = <source>`, `run_type = simulation`,
+Runs selected: `study = <source>`, `run_type = simulation`,
 `status = active`, `config_name = production`.
 
 ### 4.1 Multi-run analysis (the usual case)
@@ -132,7 +133,7 @@ Each artifact is downloaded from **every** matching run and concatenated into on
 parquet file, `r/<analysis>/data/<name>.parquet`.
 
 ```yaml
-source: RQ13                                   # research_question tag of the runs to read
+source: RQ13                                   # study tag of the runs to read
 params: [seed, warm_up, stimulus_tau, memory_level]   # MLflow params added as columns
 artifacts:                                     # local name -> artifact path inside each run
   bm_rgap:    DUE/BM/R-gap/rgap.parquet

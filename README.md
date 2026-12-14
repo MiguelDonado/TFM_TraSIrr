@@ -321,11 +321,11 @@ docker compose up -d
 docker compose exec app python scripts/run_batch.py RQ1 RQ2 RQ3 [--dev] [--promote] [--archive-previous] [--shutdown]
 
 # b) Manage "status" of runs in mlflow
-docker compose exec app python scripts/manage_runs.py <research_question> --archive --apply     actually archive
-docker compose exec app python scripts/manage_runs.py <research_question> --restore --apply     actually restore (remove status tag)
+docker compose exec app python scripts/manage_runs.py <study> --archive --apply     actually archive
+docker compose exec app python scripts/manage_runs.py <study> --restore --apply     actually restore (remove status tag)
 
 # c) Prepare data to be used in the research questions R analysis scripts
-docker compose exec app python scripts/run_analysis.py <research_question>  
+docker compose exec app python scripts/run_analysis.py <analysis>  
 
 # 2. Stop when done
 docker compose down                                         

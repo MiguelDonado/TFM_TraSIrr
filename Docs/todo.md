@@ -1,7 +1,3 @@
-1. Cambiar en MLFlow el tag.research_Question y poner algo como study. Pero eso me va a joder todos los anteriores runs.
-
-
-
 1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
 2. API for R-gap.
 3. check the janux route generator from the polaco guys.
