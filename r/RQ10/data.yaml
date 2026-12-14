@@ -1,0 +1,11 @@
+# Data pulled from MLflow for RQ10 (how one agent learns: debug trace on the network).
+# Used by: python scripts/run_analysis.py RQ10
+source: RQ10
+params: [memory_level, network, warm_up]
+artifacts:
+  # json file that tracks the whole learning process of one particular agent
+  agent_debug_trace: agent_state/agent_debug_trace.json
+  # which OD each agent is assigned to
+  agents_od:         environment/agents_od.parquet
+  # the routes for each OD
+  od_routes_bm:      environment/od_routes.parquet

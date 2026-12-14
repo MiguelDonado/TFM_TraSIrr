@@ -14,8 +14,8 @@ Usage
   python src/analysis/run_rq7_edge_viz.py --mode interval --period 900 --metric entered \
       --algorithm duaIterate
 
-r/RQ7/data/ must already contain the five files written by
-scripts/run_analysis.py's _prepare_rq7_data():
+r/RQ7/data/ must already contain these five files, written by
+`python scripts/run_analysis.py RQ7` (listed in r/RQ7/data.yaml):
   bm_edgedata.parquet, dua_edgedata.parquet, times_interval.parquet,
   routes_bm.rou.xml, routes_dua.rou.xml
 

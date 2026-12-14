@@ -1,0 +1,9 @@
+# Data pulled from MLflow for RQ9 (memory vs route-choice concentration/diversity).
+# No runs of its own: it reuses the runs performed for RQ2.
+# Used by: python scripts/run_analysis.py RQ9
+source: RQ2
+params: [seed, memory_level, n_agents]
+artifacts:
+  demand_odt: DUE/generic/demand_odt.parquet
+  od_routes:  environment/od_routes.parquet
+  flow_paths: DUE/BM/flows_paths_odtp_k.parquet

@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ2:** Analyze whether the learning rate parameter affects
+**RQ3:** Analyze whether the learning rate parameter affects
   the convergence speed of the BM model without significantly altering
   the final ability of the system to approach a DUE state.
 
@@ -24,14 +24,16 @@ baseline.
 
 On this research question only the aggregated R-gap will be considered.
 
-**The plots to answer this question will be:**
-
+**Qualitative analysis**
 1. Aggregated R-gap for different learning rates across episodes (representative learning dynamics)
 2. Sensitivity analysis
 3. Convergence episode vs Learning rate
 4. (Appendix) Policy stabilization
-
 For more details, check the research questions document.
+
+**Quantitative analysis**
+1. Percentage of converged seeds (below 5%). Permutation test
+2. 
 
 
 
@@ -56,67 +58,59 @@ library(here)
 # Load custom theme
 source(file = here("r","shared","theme.R"))
 
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Load shared quantitative metrics
+source(file = here("r","shared","metrics.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
-# Builds the congestion_regime factor from whatever n_agents values are
-# present in the data, instead of hardcoding levels/labels per plot.
-# congestion_regime_tiers <- c("Near free-flow", "Moderate", "High")
-congestion_regime_tiers <- c("Near free-flow", "Moderate", "High")
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
 
-make_congestion_regime <- function(n_agents) {
-  levels_sorted <- sort(unique(n_agents))
-  
-  if (length(congestion_regime_tiers) != length(levels_sorted)) {
-    stop("The number of congestion regime tiers must equal the number of unique agent counts.")
-  }
-  
-  factor(
-    n_agents, 
-    levels = levels_sorted,
-    labels = paste0(congestion_regime_tiers, " (", levels_sorted, ")"))
-}
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ3","figures")
+out <- list(
+  plot1  = list(path = file.path(fig_dir, "plot1_rgap_evolution_l_seed.png"),         width = 12, height = 6),
+  plot2  = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_learning.png"), width = 12, height = 6),
+  plot3  = list(path = file.path(fig_dir, "plot3_convergence_speed_l.png"),           width = 12, height = 6),
+  plot4  = list(path = file.path(fig_dir, "plot4_route_flow_stability.png"),          width = 12, height = 6),
+  table1 = list(path = file.path(fig_dir, "quantitative_table.txt")),
+  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
 ```
 
 
 ```{r}
 #| label: data
 
-# This function helps us to create reliable file paths
-data_dir <- here("r","RQ3","data")
-
-# Dynamic data import
-# 1) list.files(): returns a vector with the file paths
-# 2) set_names(): transforms it into a named vector, with names equal to the filename without extension. This functions are vectorized, thats why it works
-# 3) map(): maps the function to every parquet file. It returns a list, where each element is a df
-data <- list.files(data_dir, pattern="\\.parquet$", full.names = TRUE) |> 
-  (\(x) set_names(x, tools::file_path_sans_ext(basename(x))))() |> 
-  map(read_parquet)
+data <- load_rq_data("RQ3")
 ```
 
 ```{r}
 #| label: representative_seeds_spaghetti_plots
 
-# Randomly select 3 seeds (seeded so the same 3 - and their colors - are
-# picked every time this re-renders)
-set.seed(123)
-representative_seeds <- sample(unique(data$bm_rgap$seed), size = 3)
-
-labels_seeds <- c("S1", "S2", "S3")
-
-color_lines <- c(
-  "0.9" = "#bcb8b1",  # blue
-  "0.6" = "#4A4844",  # orange
-  "0.3" = "#11110F"  # bluish green
-) 
+representative_seeds <- pick_representative_seeds(data$bm_rgap)
+labels_seeds <- paste0("S", seq_along(representative_seeds))
 ```
 
 ```{r}
 #| label: get_warm_up_period(exploration)
 
-# It's not perfectly precise — the true per-agent start is episode > 24 and all routes visited, so some agents start a few episodes later than 24. But it's the honest guaranteed floor ("no agent has started learning before this point"), it's already computed for every run via config.warm_up, and given the plot already treats each seed's trajectory independently without forcing alignment (per the existing code comment about seeds finishing at very different episode counts), a single shared floor line is consistent with that treatment rather than adding seed-specific precision the rest of the plot doesn't have either.
-
-exploration_phase_floor <- as.numeric(unique(data$bm_rgap$warm_up))
+exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
 ```
 
 
@@ -154,50 +148,22 @@ rgap_df <- data$bm_rgap |>
 
 ```{r}
 #| label: breaks_plot1
-# Choose x-axis ticks
+
+# Last episode shown on the x-axis (used by scale_x_episode())
 max_episode <- max(data$bm_rgap$episode)
-step <- floor(max_episode / 30) * 10
-breaks <- seq(0, max_episode, by = step)
-
-# Remove breaks that are within step of the learning start
-breaks <- breaks[abs(breaks - exploration_phase_floor) >= (step/2.25)]
-# Add the learning start break
-breaks <- sort(c(breaks, exploration_phase_floor))
-labels <- as.character(breaks)
-labels[breaks==exploration_phase_floor] <- paste0("Learning\nstarts (", exploration_phase_floor, ")")
 ```
-
 
 ```{r}
 #| label: plot1
 
 upper_limit_y_axis <- quantile(rgap_df$rgap, probs = c(0.95))
 
-fill <- "#E8E5DE"
-alpha <- 0.8
-color <- "#6F6C67"
-
 ggplot(
   data = rgap_df,
   mapping = aes(x = episode, y = rgap, group = seed_fct)
 ) +
   # Shaded region
-  annotate(
-    "rect",
-    xmin = -Inf,
-    xmax = exploration_phase_floor,
-    ymin = -Inf,
-    ymax = Inf,
-    fill = fill,
-    alpha = alpha
-  ) +
-  geom_vline(
-  xintercept = exploration_phase_floor,
-  linetype = 2,
-  alpha = 0.4,
-  color = color,
-  linewidth = 0.5
-  ) +
+  warm_up_region(exploration_phase_floor) +
   facet_grid(learning_rate_fct ~ congestion_regime) +
   labs(
     title = "R-gap evolution across episodes",
@@ -214,7 +180,7 @@ ggplot(
     linewidth = 0.5
   )  +
   # Breaks X-axis
-  scale_x_continuous(breaks = breaks, labels = labels) +
+  scale_x_episode(max_episode, exploration_phase_floor) +
 coord_cartesian(ylim=c(-5,upper_limit_y_axis)) +
   geom_line(alpha = 0.6, linewidth = 0.4) +
   theme(
@@ -226,7 +192,246 @@ coord_cartesian(ylim=c(-5,upper_limit_y_axis)) +
     axis.text.x=element_text(size=12)
   )
 
-ggsave(here("r","RQ3","figures","plot1_rgap_evolution_l_seed.png"), width = 12, height = 6)
+save_plot(out$plot1)
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 1): regardless of the learning rate, BM converges towards DUE.
+# A seed converges if the R-gap of its final episode is <= 5%.
+# Uses all seeds and all tested learning rates (not only the ones shown in plot 1).
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    learning_rate     = as.numeric(learning_rate)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("congestion_regime", "learning_rate")
+  )
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
+
+```
+
+```{r}
+#| label: final_runs
+
+# One row per run: its final episode.
+# rgap = final R-gap, episode = last episode (when the stopping rule fired)
+final_runs <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    learning_rate     = as.numeric(learning_rate)
+  ) |>
+  slice_max(episode, n = 1, with_ties = FALSE, by = run_id)
+```
+
+```{r}
+#| label: quant2_spearman_lr_rgap
+
+# Claim: higher learning rate -> higher final R-gap.
+# Step 1: Spearman correlation between learning rate and final R-gap, per seed
+spearman_rgap_seeds <- final_runs |>
+  spearman_per_seed(param = learning_rate, value = rgap, group_vars = "congestion_regime")
+
+spearman_rgap_seeds
+
+# Step 2: Average and median of the per-seed correlations
+spearman_rgap_summary <- spearman_rgap_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = congestion_regime
+  )
+
+spearman_rgap_summary
+
+# Step 3: Within-seed permutation test (H0: learning rate has no effect)
+spearman_rgap_test <- final_runs |>
+  spearman_permutation_test(
+    param      = learning_rate,
+    value      = rgap,
+    group_vars = "congestion_regime",
+    direction  = "increasing"
+  )
+
+spearman_rgap_test
+```
+
+```{r}
+#| label: quant3_spearman_lr_convergence_speed
+
+# Claim: higher learning rate -> faster convergence (in the MARL sense: fewer
+# episodes until the stopping rule fires, i.e. policies stop changing).
+# Runs that hit max_episodes simply rank as the slowest of their seed.
+# Step 1: Spearman correlation between learning rate and last episode, per seed
+spearman_speed_seeds <- final_runs |>
+  spearman_per_seed(param = learning_rate, value = episode, group_vars = "congestion_regime")
+
+spearman_speed_seeds
+
+# Step 2: Average and median of the per-seed correlations
+spearman_speed_summary <- spearman_speed_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = congestion_regime
+  )
+
+spearman_speed_summary
+
+# Step 3: Within-seed permutation test (H0: learning rate has no effect)
+spearman_speed_test <- final_runs |>
+  spearman_permutation_test(
+    param      = learning_rate,
+    value      = episode,
+    group_vars = "congestion_regime",
+    direction  = "decreasing"
+  )
+
+spearman_speed_test
+```
+
+```{r}
+#| label: quant4_spearman_lr_route_spread
+
+# Claim: higher learning rate -> route flows more spread over routes.
+# Lower learning rates explore longer, so most agents end up on the optimal
+# route (flow concentrated). Higher learning rates commit early to any good
+# route, so different agents lock onto different routes (flow spread).
+# Each agent ends up nearly deterministic at every LR, so the spread is
+# measured at the OD level: shares of the OD's flow on each of its routes.
+# Spread per OD = normalized effective number of routes of those shares
+# (0: all flow on one route, 1: evenly spread over all available routes).
+# Normalized so ODs with different numbers of routes are comparable, and we
+# can take the mean among them
+
+# Number of available routes per OD and run (flow_paths only lists routes
+# that carry flow, so it would undercount)
+n_alternatives_od <- data$od_routes |>
+  summarise(n_alternatives = n_distinct(route_id), .by = c(run_id, origin, dest)) |>
+  rename(destination = dest)
+
+# One row per run: mean (unweighted) normalized n_eff over its ODs, at the final episode
+route_spread_runs <- data$flow_paths |>
+  # Keep each run's final episode
+  filter(episode == max(episode), .by = run_id) |>
+  # Flow per route of each OD (summed over departure time intervals)
+  summarise(
+    flow = sum(count),
+    .by = c(run_id, seed, learning_rate, n_agents, origin, destination, path)
+  ) |>
+  # Per OD: demand, effective number of routes of its flow shares
+  summarise(
+    demand = sum(flow),
+    n_eff  = n_eff_routes(flow / demand),
+    .by = c(run_id, seed, learning_rate, n_agents, origin, destination)
+  ) |>
+  left_join(n_alternatives_od, by = c("run_id", "origin", "destination")) |>
+  # ODs that cannot spread: a single trip, or a single route (0/0)
+  filter(demand > 1, n_alternatives > 1) |>
+  mutate(norm_n_eff = normalize_n_eff(n_eff, n_alternatives)) |>
+  # Per run: mean over its ODs (each OD counts the same)
+  summarise(
+    mean_norm_n_eff = mean(norm_n_eff),
+    n_ods_used      = n(),
+    .by = c(run_id, seed, learning_rate, n_agents)
+  ) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    learning_rate     = as.numeric(learning_rate)
+  )
+
+route_spread_runs
+
+# Step 1: Spearman correlation between learning rate and route spread, per seed
+spearman_spread_seeds <- route_spread_runs |>
+  spearman_per_seed(param = learning_rate, value = mean_norm_n_eff, group_vars = "congestion_regime")
+
+spearman_spread_seeds
+
+# Step 2: Average and median of the per-seed correlations
+spearman_spread_summary <- spearman_spread_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = congestion_regime
+  )
+
+spearman_spread_summary
+
+# Step 3: Within-seed permutation test (H0: learning rate has no effect)
+spearman_spread_test <- route_spread_runs |>
+  spearman_permutation_test(
+    param      = learning_rate,
+    value      = mean_norm_n_eff,
+    group_vars = "congestion_regime",
+    direction  = "increasing"
+  )
+
+spearman_spread_test
+```
+
+```{r}
+#| label: manuel_molano_data
+
+out_dir <- "manuel_molano_data"
+dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+
+write_csv(n_alternatives_od,       file.path(out_dir, "n_alternatives_od.csv"))
+write_csv(route_spread_runs,       file.path(out_dir, "route_spread_runs.csv"))
+write_csv(spearman_spread_seeds,   file.path(out_dir, "spearman_spread_seeds.csv"))
+write_csv(spearman_spread_summary, file.path(out_dir, "spearman_spread_summary.csv"))
+write_csv(spearman_spread_test,    file.path(out_dir, "spearman_spread_test.csv"))
+```
+
+```{r} 
+#| label: video_manuel_molano_comparison
+
+# Crtieria: The seed that shows the highest difference between the statistic 
+# value when the learning rate takes value 0.3 vs 0.9.
+selected_seed_row <- route_spread_runs |> group_by(seed, congestion_regime) |> 
+  summarise(my_range = max(mean_norm_n_eff) - min(mean_norm_n_eff)) |> ungroup() |> 
+  slice_max(my_range, n = 1)
+selected_seed <- selected_seed_row |> pull(seed)
+
+data_by_seed_and_od <- data$flow_paths |>
+  # Keep each run's final episode
+  filter(episode == max(episode), .by = run_id) |>
+  # Flow per route of each OD (summed over departure time intervals)
+  summarise(
+    flow = sum(count),
+    .by = c(run_id, seed, learning_rate, n_agents, origin, destination, path)
+  ) |>
+  # Per OD: demand, effective number of routes of its flow shares
+  summarise(
+    demand = sum(flow),
+    n_eff  = n_eff_routes(flow / demand),
+    .by = c(run_id, seed, learning_rate, n_agents, origin, destination)
+  ) |>
+  left_join(n_alternatives_od, by = c("run_id", "origin", "destination")) |>
+  # ODs that cannot spread: a single trip, or a single route (0/0)
+  filter(demand > 1, n_alternatives > 1) |>
+  mutate(norm_n_eff = normalize_n_eff(n_eff, n_alternatives))
+
+selected_od <- data_by_seed_and_od |> filter(seed == selected_seed) |> group_by(origin, destination) |> summarise(my_range = max(norm_n_eff)-min(norm_n_eff)) |> ungroup() |> slice_max(my_range, n = 1)
+
+n_routes_selected_od <- data$od_routes |> 
+  filter(
+    seed == selected_seed,
+    learning_rate == min(learning_rate),
+    origin == selected_od$origin,
+    dest == selected_od$destination
+  ) |> 
+  summarise(
+    n_routes = n_distinct(route_id)
+  )
 ```
 
 ## Interpretation plot 1:
@@ -296,7 +501,7 @@ ggplot(
     axis.text.x = element_text(angle = 45, hjust = 1, size = 9)
   )
 
-ggsave(here("r","RQ3","figures","plot2_sensitivity_analysis_learning.png"), width = 12, height = 6)
+save_plot(out$plot2)
 ```
 
 Across all congestion regimes, the final R-gap remains relatively stable over the tested range of learning rates. Overall, the results indicate that the learning rate has little influence on the final equilibrium quality.
@@ -411,7 +616,7 @@ ggplot(
     size = 3.5
   )
 
-# ggsave(here("r","RQ3","figures","plot3_convergence_speed_l.png"), width = 12, height = 6)
+# save_plot(out$plot3)
 ```
 
 ## Interpretation plot 3
@@ -440,7 +645,7 @@ ggplot(
 representative_seed <- representative_seeds[2]
 # 2. representative_congestion
 representative_congestion <- 2000
-representative_congestion_label <- "High congestion (2000)"
+representative_congestion_label <- "High (2000)"
 # 3. random_learning_rate
 set.seed(123)
 random_learning_rate <- sample(unique(data$demand_odt$learning_rate), size = 1)
@@ -580,10 +785,6 @@ flow_paths_df <- flow_paths_df_query |>
 ```{r}
 #| label: plot4
 
-fill <- "#E8E5DE"
-alpha <- 0.8
-color <- "#6F6C67"
-
 # Only routes 1, 3 and 6 are highlighted with their own colour; every other
 # route is drawn in the same very light grey so the highlighted ones stand out.
 highlight_routes <- c("1", "3", "6")
@@ -598,32 +799,7 @@ ggplot(
   mapping = aes(x = episode, y = flow, group = path, color = path)
 ) +
   # Shaded region
-  annotate(
-    "rect",
-    xmin = -Inf,
-    xmax = exploration_phase_floor,
-    ymin = -Inf,
-    ymax = Inf,
-    fill = fill,
-    alpha = alpha
-  ) +
-  geom_vline(
-  xintercept = exploration_phase_floor,
-  linetype = 2,
-  alpha = 0.4,
-  color = color,
-  linewidth = 0.4
-  ) +
-  annotate(
-    "text",
-    x = (exploration_phase_floor - 2) / 2,
-    y = Inf,
-    label = "warm-up \nphase",
-    fontface = "bold",
-    colour = color,
-    vjust = 2.5,
-    size = 3.5
-  ) +
+  warm_up_region(exploration_phase_floor, label = TRUE) +
   # Draw the non-highlighted routes first, then the highlighted ones on top
   # (slightly thicker) so they are never hidden behind the grey lines.
   geom_line(
@@ -660,7 +836,7 @@ ggplot(
     )
 )
 
-ggsave(here("r","RQ3","figures","plot4_route_flow_stability.png"), width = 12, height = 6)
+save_plot(out$plot4)
 ```
 
 ## LATEX TABLE
@@ -669,8 +845,7 @@ ggsave(here("r","RQ3","figures","plot4_route_flow_stability.png"), width = 12, h
 #|label: sibedar_latex_table_1
 
 # 1. Choose random seed
-set.seed(1)
-random_seed <- sample(unique(data$bm_rgap$seed), size = 1)
+random_seed <- pick_representative_seeds(data$bm_rgap, n = 1)
 
 # 2. Create agents_od_df structure
 agents_od_df <- data$agents_od |> 
@@ -760,7 +935,7 @@ latex_quantitative_table <- typical_perceptions |>
   by = "path_id"
 ) 
 
-write.table(latex_quantitative_table, file=here("r", "RQ3", "figures", "quantitative_table.txt"))
+write.table(latex_quantitative_table, file = out$table1$path)
 ```
 
 
