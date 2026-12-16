@@ -318,7 +318,7 @@ docker compose up -d
 # SCRIPTS THAT CAN BE RUN
 ##########################
 # a) Run simulations experiments in batch
-docker compose exec app python scripts/run_batch.py RQ1 RQ2 RQ3 [--dev] [--promote] [--archive-previous] [--shutdown]
+docker compose exec app python scripts/run_batch.py <study> [<study> ...] [--dev] [--promote] [--archive-previous] [--shutdown]
 
 # b) Manage "status" of runs in mlflow
 docker compose exec app python scripts/manage_runs.py <study> --archive --apply     actually archive

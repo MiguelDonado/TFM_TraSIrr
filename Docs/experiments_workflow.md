@@ -15,7 +15,7 @@ r/<analysis>/data/*.parquet  ──load_rq_data()──▶  r/<analysis>/<analys
 
 ## 0. Concepts
 
-- **Study**: a set of simulations defined by one grid. A research question (RQ1, RQ2, ...)
+- **Study**: a set of simulations defined by one grid. A research question (e.g. `rational`)
   is one kind of study, but a study can have **any name** (e.g. `threshold_density`).
   Names may only use letters, digits and underscores.
 - **Analysis**: a folder under `r/` that pulls the runs of a study from MLflow and makes
@@ -23,12 +23,13 @@ r/<analysis>/data/*.parquet  ──load_rq_data()──▶  r/<analysis>/<analys
 
 ### RQ numbers: thesis vs code
 
-The RQ numbers in the code (`experiments/`, `r/`, MLflow `study` tag) are **not** the
-ones in the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
+The code (`experiments/`, `r/`, MLflow `study` tag) is moving from RQ numbers to concept
+names, one study at a time. The RQ numbers still left in the code are **not** the ones in
+the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 
 | Thesis | Code | Topic |
 |--------|------|-------|
-| RQ1 | RQ1 | Convergence of BM towards DUE |
+| RQ1 | `rational` | Convergence of BM towards DUE |
 | RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
 | RQ3 | RQ2 | Memory level |
 | RQ4 | RQ4 | Disruption and recovery |
@@ -81,7 +82,7 @@ Always include `seed` as a grid axis: results are summarised as mean ± sd over 
 ```sh
 python scripts/run_batch.py <study> [<study> ...]    # production
 python scripts/run_batch.py <study> --dev            # dev scale (design_dev.yaml)
-python scripts/run_batch.py RQ1 RQ2 --shutdown       # power off when done
+python scripts/run_batch.py <study> --shutdown       # power off when done
 python scripts/run_batch.py <study> --promote        # runs become active when they finish
 python scripts/run_batch.py <study> --promote --archive-previous   # ...and replace the old final sweep
 ```
@@ -98,7 +99,7 @@ python scripts/run_batch.py <study> --promote --archive-previous   # ...and repl
 - Log (console + file): `experiments/logs/<timestamp>.log`, with a summary at the end
   (`OK`, `FAILED`, `SKIPPED` if the design file doesn't exist).
 - Each run is tagged in MLflow with `study = <study>` (exactly as typed on
-  the command line, e.g. `RQ1`).
+  the command line, e.g. `rational`).
 
 ---
 

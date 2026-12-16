@@ -1,10 +1,10 @@
 """
 Batch runner: runs the grid search for one or more studies back to back,
-so a full sweep (e.g. RQ1-RQ4) can be kicked off before going to bed and
+so a full sweep (several studies) can be kicked off before going to bed and
 checked on in the morning.
 
 A study is a set of simulations defined by experiments/<study, lowercased>/design.yaml.
-A research question (RQ1, RQ2, ...) is one kind of study; a side study
+A research question (e.g. rational) is one kind of study; a side study
 (e.g. threshold_density) is another. Names may use letters, digits and
 underscores.
 
@@ -21,7 +21,7 @@ recorded and the batch moves on to the next one rather than aborting the
 whole night.
 
 Usage:
-  python scripts/run_batch.py RQ1 RQ2 threshold_density [--dev] [--promote]
+  python scripts/run_batch.py rational threshold_density [--dev] [--promote]
                               [--archive-previous] [--shutdown]
 
 Promoting runs
@@ -224,7 +224,7 @@ def _run_study(study, design_path, promote):
 
 def main():
     # 1. Studies to run tonight are passed as CLI args, e.g.
-    # `python scripts/run_batch.py RQ1 RQ2 threshold_density`
+    # `python scripts/run_batch.py rational threshold_density`
     studies = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
     if not studies:
         sys.exit(

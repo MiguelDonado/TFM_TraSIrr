@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ1 (does BM converge to DUE?).
-# Used by: python scripts/run_analysis.py RQ1
-source: RQ1
+# Data pulled from MLflow for rational (does BM converge to DUE?).
+# Used by: python scripts/run_analysis.py rational
+source: rational
 params: [seed, n_agents, warm_up]
 artifacts:
   bm_rgap:          DUE/BM/R-gap/rgap.parquet

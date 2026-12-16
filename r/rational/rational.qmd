@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ1:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
+**Rational agents:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
 (DUE) in a microscopic SUMO traffic simulation?
 
 Convergence is measured via three R-gap variants computed by the `DUE_convergence`
@@ -67,7 +67,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ1","figures")
+fig_dir <- here("r","rational","figures")
 out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),              width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_refined_rgap_heatmap.png"),        width = 12, height = 10),
@@ -85,7 +85,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ1")
+data <- load_rq_data("rational")
 ```
 
 ```{r}

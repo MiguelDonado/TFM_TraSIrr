@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ1:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
+**Rational agents:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
 (DUE) in a microscopic SUMO traffic simulation?
 
 **Quantitative analysis**
@@ -62,7 +62,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ1","figures")
+fig_dir <- here("r","rational","figures")
 out <- list(
   table1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
   table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.txt"))
@@ -77,7 +77,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ1")
+data <- load_rq_data("rational")
 ```
 
 ```{r}
