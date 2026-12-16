@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ13 (nonlinear stimulus: dead-zone + quadratic).
-# Used by: python scripts/run_analysis.py RQ13
-source: RQ13
+# Data pulled from MLflow for nonlinear_response (nonlinear stimulus: dead-zone + quadratic).
+# Used by: python scripts/run_analysis.py nonlinear_response
+source: nonlinear_response
 params: [seed, warm_up, stimulus_tau, memory_level]
 artifacts:
   # Indexed by episode: only the last training episode of each run is needed,

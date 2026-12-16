@@ -21,11 +21,11 @@ r/<analysis>/data/*.parquet  ──load_rq_data()──▶  r/<analysis>/<analys
 - **Analysis**: a folder under `r/` that pulls the runs of a study from MLflow and makes
   the plots. 
 
-### RQ numbers: thesis vs code
+### Thesis RQs and their names in the code
 
-The code (`experiments/`, `r/`, MLflow `study` tag) is moving from RQ numbers to concept
-names, one study at a time. The RQ numbers still left in the code are **not** the ones in
-the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
+The code (`experiments/`, `r/`, MLflow `study` tag) uses concept names instead of RQ
+numbers. `Docs/Research/Analysis/analysis.md` uses the thesis numbers. Some comments in
+`src/` still have old code numbers, which are **not** the thesis ones.
 
 | Thesis | Code | Topic |
 |--------|------|-------|
@@ -36,7 +36,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ5 | `learning_rate` | Learning rate |
 | RQ6 | `risk_aversion` | Risk aversion (travel-time variability) |
 | RQ7 | `waiting_time_aversion` | Waiting-time aversion |
-| RQ8 | RQ13 | Nonlinear response |
+| RQ8 | `nonlinear_response` | Nonlinear response |
 | – | `heterogeneous_memory` | Heterogeneous memory |
 | – | `agent_learning_process` | Learning process of one agent |
 
@@ -167,7 +167,7 @@ Each artifact is downloaded from **every** matching run and concatenated into on
 parquet file, `r/<analysis>/data/<name>.parquet`.
 
 ```yaml
-source: RQ13                                   # study tag of the runs to read
+source: nonlinear_response                     # study tag of the runs to read
 params: [seed, warm_up, stimulus_tau, memory_level]   # MLflow params added as columns
 artifacts:                                     # local name -> artifact path inside each run
   bm_rgap:    DUE/BM/R-gap/rgap.parquet
