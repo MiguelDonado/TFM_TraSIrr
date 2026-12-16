@@ -86,16 +86,8 @@
       5. Then we can show a boxplot in order to show over all seeds, and also the mean.
 
 ### Thesis Miguel Angel RQs
-#### RQ1 - Rational agents
-1. FIRST PLOT
-   1. **Claim**: Rational drivers converge towards DUE. 
-   2. **Quantitative metric**: 
-      1. Percentage of converged seed (R-gap threshold 5%). 
-        - Specifics: 
-          - Only look at the last episode (mean over window of last episodes was an option, but I decided it is better to just stick with the last episode, cuz if last episode is a spike, then I should not consider it as converged even if last episodes were correct).
-          - Use a high number of seeds.
-          - We do not care about negative values. Cuz with high congestion we get all positive values, or very close
-2. SECOND PLOT
+#### Rational agents
+1. SECOND PLOT
    1. **Claim**: All time intervals improve at roughly the same time || No diagonal pattern by which later intervals take longer
    2. **Quantitative metric**:
       1. Bayesian change-point model: For more details see /home/miguel/6.Projects/Thesis/Docs/research/bayesian_change_point_model.md (no muy relevante)
@@ -112,25 +104,6 @@
             - More computationally cheap.
       2. Linear regression (slope is how much increases the episode to converge as variable I (interval) increases.). $E = \beta_0 + \beta_1I + \epsilon$ 
       3. They prefer to visualize a heatmap with the nº vehicles in the network. The value instead of being the R-gap, it should be the nºvehicles in the network, or the mean speed, or the halting (stopped) vehicles.
-3. THIRD PLOT
-   1. **Claim**: All OD pairs achieve good R-gap values. Main worry was that negative and positive OD pairs R-gap values were compensating, and that was the reason why a good aggregate R-gap value was achieved.
-   2. **Quantitative metric**: 
-      1. Average of the percentage of converged OD pairs per seed (R-gap threshold 5%). 
-        - Specifics: 
-          - Only look at the last episode.
-          - Use a high number of seeds.
-          - We do not care about negative values. Same reasoning we applied for the first plot. 
-          - Negative values should not be very negative, relatively close to 0.
-## RQ2 - Comparison BM vs duaIterate
-1. FIRST PLOT
-   1. **Claim**: GEH 
-   2. **Quantitative metric**: For more details see written notes.
-      1. Number of runs with >85% links with GEH < 5.
-      2. Median across runs of the % links with GEH < 5
-2. SECOND PLOT
-   1. **Claim**: duaIterate concentrates more the traffic on fewer routes than BM. So BM generates more dispersed traffic distributions, and hence seems to be more realistic.
-   2. **Quantitative metric**: 
-      1. See /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/permutation_test_traffic_dispersion.md
 ## RQ3 - Memory level
 1. FIRST PLOT
    1. **Claim**: Regardless the memory level it converges towards DUE.

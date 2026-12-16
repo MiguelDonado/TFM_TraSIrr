@@ -39,7 +39,7 @@ With your dev data at memory = 1.0, seed 42 gives 70 − 0 = **+70** and seed 5 
 
 **How to read T:** +70 means the share of OD pairs where BM is more dispersed is 70 percentage points larger than the share where duaIterate is. In the thesis text, I'd also give the plain percentages (BM more dispersed / tied / duaIterate more dispersed) and the median $\Delta_{od}$, since they are easier to read.
 
-Next would be the R function for [metrics.R](r/shared/metrics.R), which I'd show you before editing anything. Want me to draft it?
+Next would be the R function for [route_dispersion.R](r/shared/metrics/route_dispersion.R), which I'd show you before editing anything. Want me to draft it?
 
 
 

@@ -1,5 +1,12 @@
+- Mention duaIterate uses a different route set than BM (in the number of routes and also in the routes themselves). The humber of routes can be fixed if duaIterate is called providing for the --max-alternatives argument the same number than in BM.
+
+
+
+
+
+
 - Al drivers improve their mean travel time over time?. I mean i have checked for the aggregated mean travel times improves, but it could also be helpful to know if all drivers improve individually
-- Solucionar tema mismatch entre RQ number en la thesis y en codigo.
+- Old numbers in src/ comments, mainly in bush_mosteller.py, factory.py and config.py. Iván's branch changes those files, so I'd wait until it's merged. (this is related to the renaming of the research questions)
 - Pasar a latex las metricas
 1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
 2. API for R-gap.

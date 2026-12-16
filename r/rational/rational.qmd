@@ -21,7 +21,7 @@ package.
 **Qualitative analysis**
 1. Aggregate R-gap evolution (main convergence evidence).
 2. Heatmap R-gap by departure interval (all episodes)
-3. Worst-case (90th percentile) OD-specific R-gap by seed
+3. Violin plots OD-specific R-gap by Algorithm
 
 For more details, check the research questions document and the 
 /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
@@ -53,9 +53,6 @@ source(file = here("r","shared","load.R"))
 
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
-
-# Load shared quantitative metrics
-source(file = here("r","shared","metrics.R"))
 
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
@@ -286,29 +283,6 @@ rgap_od_seed_summary <- rgap_od_df |>
     worst_case_rgap = max(rgap, na.rm = TRUE),
     .groups = "drop"
   )
-```
-
-```{r}
-#| label: plot3
-#| eval: false
-
-ggplot(
-  data = rgap_od_seed_summary,
-  mapping = aes(x = algorithm, y = worst_case_rgap, fill = algorithm)
-) +
-  geom_boxplot(outlier.shape = NA, width = 0.5, linewidth = 0.6, alpha = 0.6) +
-  geom_jitter(width = 0.1, height = 0, size = 2.5, shape = 21, color = "black") +
-  scale_fill_manual(values = c(BM = "#2a78d6", duaIterate = "#eb6834")) +
-  guides(fill = "none") +
-  facet_wrap(~congestion_regime) +
-  labs(
-    title = "Worst-case OD-specific R-gap",
-    subtitle = "Worst-case of the OD-specific R-gap across the \n10 active OD pairs within each seed (final episode)",
-    x = "Algorithm",
-    y = "Worst-case R-gap (%)"
-  )
-
-# save_plot(out$plot3)
 ```
 
 ```{r}

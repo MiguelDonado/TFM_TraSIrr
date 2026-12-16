@@ -1,0 +1,283 @@
+\section{Metrics}
+\label{sec:metrics}
+
+The convergence metrics below are based on the R-gap and its variants (refined
+and OD-specific), which are defined in Section 8.2 of the thesis, ``Evaluation
+Metric: Relative Gap (R-gap)''.
+
+\subsection{Percentage of converged seeds}
+% Code: pct_converged_runs() in r/shared/metrics/convergence.R
+
+This metric works in two steps:
+\begin{enumerate}
+  \item \textbf{Per seed}: check whether the R-gap of its final episode is at most
+    5\%. If so, the seed is considered to be converged.
+  \item \textbf{Over seeds}: compute the percentage of seeds that converged.
+\end{enumerate}
+\begin{equation}
+  P_{\text{seeds}} = \frac{100}{S} \sum_{s=1}^{S}
+  \mathbf{1}\bigl[\text{R-gap}_s \le 5\%\bigr]
+  \label{eq:pct-seeds}
+\end{equation}
+where $S$ is the number of seeds. Negative values count as converged.
+
+\subsection{Mean percentage of converged OD pairs}
+% Code: mean_pct_converged_ods() in r/shared/metrics/convergence.R
+
+An aggregate R-gap near zero could hide OD pairs with positive and negative
+values that cancel out. This metric avoids that by working in three steps:
+\begin{enumerate}
+  \item \textbf{Per OD pair}: check whether its R-gap in the final episode is at
+    most 5\%.
+  \item \textbf{Per seed}: compute the percentage of its OD pairs that converged.
+  \item \textbf{Over seeds}: average those percentages.
+\end{enumerate}
+\begin{equation}
+  P_{\text{OD}} = \frac{1}{S} \sum_{s=1}^{S}
+  \frac{100}{|W_s|} \sum_{w \in W_s}
+  \mathbf{1}\bigl[\text{R-gap}_{s,w} \le 5\%\bigr]
+  \label{eq:pct-ods}
+\end{equation}
+where $W_s$ is the set of OD pairs of seed $s$, and $\text{R-gap}_{s,w}$ is the
+OD-specific R-gap in its final episode. All OD pairs have the same weight.
+
+\subsection{GEH}
+% Code: geh() in r/shared/metrics/link_fit.R
+
+The GEH statistic is widely used in traffic modelling to measure how well a model
+fits real-world data, i.e.\ vehicle counts on links. Here there are no real-world
+counts, so duaIterate is used as the reference instead: GEH measures how close the
+link flows of Bush--Mosteller (BM) are to those of duaIterate. For each link $l$:
+\begin{equation}
+  \text{GEH}_l = \sqrt{\frac{2\,(m_l - r_l)^2}{m_l + r_l}}
+  \label{eq:geh}
+\end{equation}
+where $m_l$ and $r_l$ are the flows of link $l$ in BM and duaIterate, in vehicles
+per hour.
+
+\textbf{How to read it.} A value of 0 means that both flows are equal.
+\begin{itemize}
+  \item GEH $< 5$: good match.
+  \item GEH between 5 and 10: doubtful, worth checking.
+  \item GEH $> 10$: real mismatch.
+\end{itemize}
+
+\textbf{Intuition.} GEH takes into account both the absolute and the relative
+difference between the flows. Let $a_l = (m_l + r_l)/2$ be the average flow of the
+link. Then:
+\begin{itemize}
+  \item Absolute difference: $D_l = |m_l - r_l|$
+  \item Relative difference: $R_l = D_l / a_l$
+\end{itemize}
+To see how GEH relates to them, we square it:
+\begin{align}
+  \text{GEH}_l^2
+  &= \left(\sqrt{\frac{2\,(m_l - r_l)^2}{m_l + r_l}}\right)^2 \notag \\
+  &= \frac{2\,(m_l - r_l)^2}{m_l + r_l}
+    && \text{the square cancels the root} \notag \\
+  &= \frac{2\,|m_l - r_l|^2}{m_l + r_l}
+    && \text{the sign does not matter when squaring} \notag \\
+  &= \frac{|m_l - r_l|^2}{(m_l + r_l)/2}
+    && \text{divide top and bottom by 2, to get the average flow} \notag \\
+  &= \frac{D_l^2}{a_l}
+    && \text{definitions of } D_l \text{ and } a_l \notag \\
+  &= D_l \cdot \frac{D_l}{a_l} = D_l \cdot R_l
+    && \text{absolute} \times \text{relative difference}
+  \label{eq:geh-squared}
+\end{align}
+So GEH is in between the absolute and the relative difference. Taking the root
+again, it can be written in two equivalent ways:
+\begin{enumerate}
+  \item \textbf{From the absolute difference}: we take the root of $D_l^2 / a_l$:
+    \[
+      \text{GEH}_l = \sqrt{\frac{D_l^2}{a_l}} = \frac{D_l}{\sqrt{a_l}}
+    \]
+    For the same absolute difference, GEH gets \emph{smaller} as the link gets
+    busier. For example, with a difference of 50 vehicles per hour:
+    \begin{itemize}
+      \item quiet link, 100 vs.\ 50: GEH $= 5.8$,
+      \item busy link, 1050 vs.\ 1000: GEH $= 1.6$.
+    \end{itemize}
+  \item \textbf{From the relative difference}: since $R_l = D_l / a_l$, we can
+    replace $D_l$ with $R_l \cdot a_l$, and one $a_l$ cancels:
+    \[
+      \text{GEH}_l = \sqrt{\frac{D_l^2}{a_l}} = \sqrt{\frac{(R_l \cdot a_l)^2}{a_l}}
+      = \sqrt{R_l^2 \cdot a_l} = R_l \cdot \sqrt{a_l}
+    \]
+    For the same relative difference, GEH gets \emph{larger} as the link gets
+    busier. For example, with a difference of 30\%:
+    \begin{itemize}
+      \item quiet link, average flow of 100: GEH $= 3$,
+      \item busy link, average flow of 900: GEH $= 9$.
+    \end{itemize}
+\end{enumerate}
+
+\textbf{Why GEH?} There were other interesting alternatives, such as the relative
+$L_2$ error. GEH was preferred because it is already accepted in the traffic field
+and comes with known thresholds. With the relative $L_2$ error, the threshold would
+have to be chosen arbitrarily, and its value is less intuitive.
+
+\subsection{Link fit}
+% Code: geh_fit_runs() in r/shared/metrics/link_fit.R (steps 1-2)
+%       link_flow_geh_median in r/spatial_comparison_quantitative/link.qmd (step 3)
+
+This metric summarises the GEH of all links in three steps:
+\begin{enumerate}
+  \item \textbf{Per link}: check whether its GEH is below 5. Links that neither
+    algorithm uses are left out.
+  \item \textbf{Per seed}: compute the percentage of its links with GEH below 5:
+    \begin{equation}
+      P_{\text{links},s} = \frac{100}{|L_s|} \sum_{l \in L_s}
+      \mathbf{1}\bigl[\text{GEH}_{s,l} < 5\bigr]
+      \label{eq:pct-links}
+    \end{equation}
+    where $L_s$ is the set of links of seed $s$ used by at least one algorithm. The
+    seed is a good fit if $P_{\text{links},s} \ge 85\%$.
+  \item \textbf{Over seeds}: compute two different summaries:
+    \begin{enumerate}
+      \item \textbf{Number of good fits}: count how many seeds are a good fit.
+      \item \textbf{Median link fit}: take the median of $P_{\text{links},s}$ over
+        the seeds.
+    \end{enumerate}
+\end{enumerate}
+
+\subsection{Effective number of routes}
+\label{sec:n-eff}
+% Code: n_eff_routes() in r/shared/metrics/route_dispersion.R
+
+This metric measures how spread out the traffic of an OD pair is over its routes. Let
+$q_k$ be the share of the OD pair's vehicles that use route $k$ in the final episode.
+It is computed in two steps:
+\begin{enumerate}
+  \item \textbf{Entropy} of the shares:
+    \begin{equation}
+      H = -\sum_{k} q_k \ln q_k
+      \label{eq:entropy}
+    \end{equation}
+    It is 0 if all vehicles use one route, and it grows as they spread out. However,
+    its value is hard to interpret: two routes used evenly give $H = 0.69$.
+  \item \textbf{Exponential} of the entropy, which turns it into a number of routes:
+    \begin{equation}
+      N_{\text{eff}} = e^{H}
+      \label{eq:n-eff}
+    \end{equation}
+    In the same example, $e^{0.69} = 2$ routes.
+\end{enumerate}
+
+\textbf{How to read it.} It is the number of routes that, if used evenly, would give
+the same spread:
+\begin{itemize}
+  \item all vehicles on one route: $N_{\text{eff}} = 1$,
+  \item two routes, 50\% and 50\%: $N_{\text{eff}} = 2$,
+  \item two routes, 90\% and 10\%: $N_{\text{eff}} = 1.4$. The second route is hardly
+    used, so it counts as much less than a full route.
+\end{itemize}
+
+\subsection{Delta and winning margin}
+\label{sec:margin}
+% Code: compute_deltas in r/spatial_comparison_quantitative/path.qmd (step 1)
+%       winning_margin_statistic() in r/shared/metrics/route_dispersion.R (step 2)
+%       mean_pct_bm_wins() in r/shared/metrics/route_dispersion.R (descriptive results)
+
+The delta compares both algorithms in one OD pair, and the winning margin summarises the
+deltas of a whole seed:
+\begin{enumerate}
+  \item \textbf{Per OD pair}: compute the delta, i.e.\ how many more effective routes
+    BM uses:
+    \begin{equation}
+      \Delta_{s,w} = N_{\text{eff},s,w}^{\text{BM}} - N_{\text{eff},s,w}^{\text{DUE}}
+      \label{eq:delta}
+    \end{equation}
+    for each $w \in W_s$, where $s$ is the seed, $w$ is the OD pair, and $W_s$ is the
+    set of all OD pairs of seed $s$.
+    If it is positive, BM spreads the traffic of that OD pair more. If it is 0, there
+    is a tie.
+  \item \textbf{Per seed}: compute the winning margin, i.e.\ the percentage of OD pairs
+    where BM spreads the traffic more, minus the percentage where duaIterate does:
+    \begin{equation}
+      \text{WM}_s = \frac{100}{|W_s|} \biggl(
+        \sum_{w \in W_s} \mathbf{1}\bigl[\Delta_{s,w} > 0\bigr]
+        - \sum_{w \in W_s} \mathbf{1}\bigl[\Delta_{s,w} < 0\bigr]
+      \biggr)
+      \label{eq:margin}
+    \end{equation}
+    where $|W_s|$ is the number of OD pairs of seed $s$.
+\end{enumerate}
+
+\textbf{How to read it.} The winning margin goes from $-100$ (duaIterate spreads more in
+all OD pairs) to $100$ (BM does), and 0 means that neither wins. For example, if BM wins
+in 70\% of the OD pairs, duaIterate in 20\%, and 10\% are ties, then
+$\text{WM}_s = 70 - 20 = 50$.
+
+\textbf{Why not just the percentage of OD pairs where BM wins?} For two reasons:
+\begin{enumerate}
+  \item \textbf{Ties}: if we swap the two algorithms in the example, that percentage goes
+    from 70\% to 20\%, which cannot be known from the 70\% alone.
+  \item \textbf{Symmetric around 0}: if we swap the two
+    algorithms, we can just flip the sign of the winning margin, from $50$ to $-50$.
+\end{enumerate}
+The permutation test on the winning margin (Section~\ref{sec:perm-margin}) relies on this.
+
+\textbf{Descriptive results.} Two more values are reported:
+\begin{itemize}
+  \item \textbf{Percentage of OD pairs where BM wins}: gives a sense of the actual
+    observations. Per seed, we compute the percentage of its OD pairs where BM wins.
+    Over seeds, we take the mean:
+    \begin{equation}
+      P_{\text{wins}} = \frac{1}{S} \sum_{s=1}^{S}
+      \frac{100}{|W_s|} \sum_{w \in W_s} \mathbf{1}\bigl[\Delta_{s,w} > 0\bigr]
+      \label{eq:pct-wins}
+    \end{equation}
+  \item \textbf{Median delta}: the winning margin only says who wins, not by how much.
+    The median delta of the OD pairs shows the magnitude. Per seed, we take the median
+    over its OD pairs. Over seeds, we take the mean:
+    \begin{equation}
+      \widetilde{\Delta} = \frac{1}{S} \sum_{s=1}^{S}
+      \operatorname*{median}_{w \in W_s} \Delta_{s,w}
+      \label{eq:median-delta}
+    \end{equation}
+\end{itemize}
+where $S$ is the number of seeds.
+
+\subsection{Permutation test on the winning margin}
+\label{sec:perm-margin}
+% Code: margin_permutation_test() in r/shared/metrics/route_dispersion.R
+
+This test is used in the spatial comparison of BM and duaIterate
+(Section~\ref{sec:spatial}). It checks whether the winning margin of BM could be just
+chance.
+\begin{itemize}
+  \item $H_0$: within a seed, the algorithm has no effect on how spread out the traffic
+    of the OD pairs is.
+  \item $H_1$: within a seed, BM tends to spread the traffic of the OD pairs over more
+    routes than duaIterate.
+\end{itemize}
+
+\textbf{Intuition.} If $H_0$ is true, the names ``BM'' and ``duaIterate'' are just labels,
+and we could swap them within any seed. We only swap them within a seed, never between
+seeds, to control for the seed, since it may influence the winning margin (e.g.\ each
+seed has a different OD matrix). Swapping them flips the sign of the winning margin of that
+seed. This is how we build the permutation distribution of the test
+statistic under $H_0$. Then, we look at whether the observed statistic is extreme under
+that distribution.
+
+\begin{enumerate}
+  \item \textbf{Test statistic}: average the winning margins over the $S$ seeds:
+    \begin{equation}
+      T = \frac{1}{S} \sum_{s=1}^{S} \text{WM}_s
+      \label{eq:perm-margin-statistic}
+    \end{equation}
+  \item \textbf{Permutation distribution}: flip the sign of each $\text{WM}_s$ at random, 
+  and compute $T$ again. Repeat this $B = 10\,000$ times, which gives
+    $T_1, \dots, T_B$.
+  \item \textbf{p-value}: compute the share of those means that are at least as high as
+    the observed one:
+    \begin{equation}
+      p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \ge T\bigr]}{B + 1}
+      \label{eq:perm-margin-pvalue}
+    \end{equation}
+    The $+1$ counts the observed value itself, so $p$ is never exactly 0.
+\end{enumerate}
+
+\textbf{How to read it.} A small p-value (below 0.05) means that such a high margin would
+rarely appear by chance, so BM does spread the traffic more.
