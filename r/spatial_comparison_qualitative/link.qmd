@@ -12,13 +12,13 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ7:** Where on the network do Bush-Mosteller's converged route choices
-differ from the duaIterate DUE benchmark, in terms of edge usage
-(`entered`) and congestion (`density`)?
+**Spatial comparison, links (qualitative):** Where on the network do
+Bush-Mosteller's converged route choices differ from the duaIterate DUE
+benchmark, in terms of edge usage (`entered`) and congestion (`density`)?
 
 This is a qualitative spatial case study, not a statistical comparison
-across seeds — `experiments/rq7/design.yaml` runs a single production
-combination, and the visualization itself is an interactive `sumo-gui`
+across seeds — `experiments/spatial_comparison_qualitative/design.yaml` runs
+a single production combination, and the visualization itself is an interactive `sumo-gui`
 edge-coloring replay rather than a static plot. Each chunk below launches
 one replay: it blocks until the `sumo-gui` window is closed, then the next
 chunk runs.
@@ -49,13 +49,13 @@ library(here)
 ```{r}
 #| label: config
 
-# run_rq7_edge_viz.py always reads from r/RQ7/data/, populated by
-# `python scripts/run_analysis.py RQ7` — the files it pulls are listed
-# in r/RQ7/data.yaml. Using the downloaded
+# run_edge_viz.py always reads from r/spatial_comparison_qualitative/data/,
+# populated by `python scripts/run_analysis.py spatial_comparison_qualitative`
+# — the files it pulls are listed in data.yaml. Using the downloaded
 # copies (not the live local data/ files) keeps this reproducible even
 # after later, unrelated simulation runs have overwritten the local files.
 python_bin <- "/home/miguel/.venvs/thesis_master/bin/python3"
-script <- here("src", "analysis", "run_rq7_edge_viz.py")
+script <- here("src", "analysis", "run_edge_viz.py")
 ```
 
 ```{r}

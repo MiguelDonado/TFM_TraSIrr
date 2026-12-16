@@ -30,7 +30,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | Thesis | Code | Topic |
 |--------|------|-------|
 | RQ1 | `rational` | Convergence of BM towards DUE |
-| RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
+| RQ2 | `spatial_comparison_qualitative`, `spatial_comparison_quantitative` | BM vs duaIterate. Each has `link.qmd` and `path.qmd`. Qualitative: one run. Quantitative: sweep over seeds and memory levels |
 | RQ3 | `memory_level` | Memory level |
 | RQ4 | `disruption` | Disruption and recovery |
 | RQ5 | `learning_rate` | Learning rate |
@@ -174,15 +174,15 @@ Per-artifact options (long form):
 |--------|--------------|
 | `last_episode_only: true` | Keep only each run's last episode before concatenating. For large episode-indexed files (e.g. `bm_results`) when only the final state is needed; keeps memory low |
 
-### 4.2 Single-run analysis (e.g. RQ7)
+### 4.2 Single-run analysis (e.g. spatial_comparison_qualitative)
 
 For an analysis built on exactly **one** run. It copies the files exactly as they are. It fails if more than one active run matches: archive the extra ones first.
 
 ```yaml
-source: RQ7
+source: spatial_comparison_qualitative
 single_run: true
 param_files:                    # write run params to text files
-  network_stem.txt: network     # r/RQ7/data/network_stem.txt contains params.network
+  network_stem.txt: network     # data/network_stem.txt contains params.network
 artifacts:
   bm_edgedata.parquet: processed/edgedata.parquet
   routes_bm.rou.xml:   DUE/BM/routes_last_episode.rou.xml

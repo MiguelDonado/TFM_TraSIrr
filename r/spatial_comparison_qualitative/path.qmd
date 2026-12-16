@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ7:** Qualitative comparison of paths used by both algorithms for a representative OD. In particular this script carries out the OD/path-level comparison.
+**Spatial comparison, paths (qualitative):** Qualitative comparison of paths used by both algorithms for a representative OD.
   
 Convergence is measured via three R-gap variants computed by the `DUE_convergence`
 package: aggregated R-gap (overall convergence level), refined R-gap by departure
@@ -65,7 +65,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ7","figures")
+fig_dir <- here("r","spatial_comparison_qualitative","figures")
 out <- list(
   table1 = list(path = file.path(fig_dir, "path_share_table.txt")),
   plot1  = list(path = file.path(fig_dir, "plot_route_composition.png"), width = 12, height = 6)
@@ -80,7 +80,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ7", files = c(
+data <- load_rq_data("spatial_comparison_qualitative", files = c(
   "demand_odt",
   "od_routes_bm",
   "od_routes_dua",
@@ -100,7 +100,7 @@ data <- load_rq_data("RQ7", files = c(
 # 1. OD matrix is different across congestion_regimes (keeping everything else constant)
 # 2. OD matrix is different across seeds (keeping everything else constant)
 
-# That is why the simulation for the RQ7 has only been done for a particular seed and congestion regime.
+# That is why the simulation for this analysis has only been done for a particular seed and congestion regime.
 
 # 1. OD matrix (contains demand on each OD for this particular scenario)
 OD_matrix <- data$demand_odt |> 
@@ -209,7 +209,7 @@ flow_paths_dua_df <- data$flows_dua |>
 # the light-gray full-network backdrop that gives them spatial context.
 
 # Read XML of the network used for this run
-network_stem <- read_lines(here("r", "RQ7", "data", "network_stem.txt"))
+network_stem <- read_lines(here("r", "spatial_comparison_qualitative", "data", "network_stem.txt"))
 network_filename <- paste0(network_stem, ".xml")
 all_networks <- list.files(
   here("sumo", "net"),

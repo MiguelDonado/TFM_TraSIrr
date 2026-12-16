@@ -12,10 +12,11 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ8:** Quantitative comparison of link flows produced by Bush-Mosteller vs
-`duaIterate`, across memory levels.
+**Spatial comparison, links (quantitative):** Quantitative comparison of link
+flows produced by Bush-Mosteller vs `duaIterate`, across memory levels.
 
-Split out of RQ7 (qualitative analysis and only for `memory_level=1`.
+The qualitative comparison (one run, `memory_level=1`) is in
+`r/spatial_comparison_qualitative/link.qmd`.
 
 Grouping variables: Memory_level
 
@@ -61,12 +62,10 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ8","figures")
+fig_dir <- here("r","spatial_comparison_quantitative","figures")
 out <- list(
-  quant1 = list(path = file.path(fig_dir, "quant1_geh_link_flows_runs.txt")),
-  quant2 = list(path = file.path(fig_dir, "quant1_geh_link_flows_median.txt")),
-  quant3 = list(path = file.path(fig_dir, "quant2_permutation_test.txt")),
-  quant4 = list(path = file.path(fig_dir, "quant2_pct_bm_wins.txt"))
+  quant1 = list(path = file.path(fig_dir, "link_quant1_geh_runs.txt")),
+  quant2 = list(path = file.path(fig_dir, "link_quant2_geh_median.txt"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -78,7 +77,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ8", files = c(
+data <- load_rq_data("spatial_comparison_quantitative", files = c(
   "od_routes_bm",
   "od_routes_dua",
   "flows_bm",
@@ -183,102 +182,3 @@ link_flow_geh_median <- link_flow_geh_runs |>
 write.table(link_flow_geh_median, file = out$quant2$path)
 ```
 
-```{r}
-#| label: compute_deltas
-
-# deltas: nºeff routes BM - nºeff routes dua (for one OD pair)
-# The goal of this chunk is to compute the deltas that are used in the permutation 
-# test "margin_permutation_test".
-
-# 1. Function to compute the effective number of routes per run and OD pair, 
-#    at the final episod given the flows on od,t,p
-# 2. Apply function to BM 
-# 3. Apply function to duaIterate
-# 4. Take difference between 2) and 3)
-
-
-###############
-# 1. Create function n_eff_per_od
-###############
-# Returns: Effective number of routes per run and OD pair, at the final episode
-# Columns of flows df: origin | destination | time_interval | path | episode | count | run_id | seed | memory_level
-n_eff_per_od <- function(flows) {
-  flows |>
-    # filter last episode
-    filter(episode == max(episode), .by = run_id) |>
-    # Flow per route of each OD (summed over time intervals)
-    summarise(
-      # Keep seed and memory_level
-      seed         = first(seed),
-      memory_level = first(memory_level),
-      flow         = sum(count),
-      .by = c(run_id, origin, destination, path)
-    ) |>
-    # Effective number of routes of the OD's flow shares
-    summarise(
-      # Keep seed and memory_level
-      seed         = first(seed),
-      memory_level = first(memory_level),
-      n_eff        = round(n_eff_routes(flow / sum(flow)),3),
-      .by = c(run_id, origin, destination)
-    )
-}
-
-###############
-# 2. Apply function to BM 
-###############
-bm_n_eff_per_od <- n_eff_per_od(data$flows_bm)
-
-###############
-# 3. Apply function to duaIterate
-###############
-dua_n_eff_per_od <- n_eff_per_od(data$flows_dua)
-
-###############
-# 4. Take difference between 2) and 3)
-###############
-deltas <- inner_join(
-  bm_n_eff_per_od,
-  dua_n_eff_per_od,
-  by = c("run_id", "origin", "destination"),
-  suffix = c("_BM", "_dua")
-) |>
-  select(-c(seed_dua, memory_level_dua)) |> 
-  mutate(delta = n_eff_BM - n_eff_dua)
-```
-
-```{r}
-#| label: permutation_test
-
-# deltas → margins → test
-
-# 1. One margin per run
-margins <- deltas |>
-  summarise(
-    memory_level_BM = first(memory_level_BM),
-    margin = winning_margin_statistic(delta),
-    .by = run_id
-  )
-
-# 2. Permutation test, one per memory level
-# margins: is the df
-# margin: col name
-permutation_test <- margins |>
-  summarise(
-    mean_margin = mean(margin),
-    p_value     = margin_permutation_test(margin),
-    .by = memory_level_BM
-  )
-
-write.table(permutation_test, file = out$quant3$path)
-```
-
-```{r}
-#| label: descriptive_result
-
-# run: % of OD pairs where BM is more dispersed
-# mean over runs (to report in the text)
-pct_bm_wins <- mean_pct_bm_wins(deltas, group_vars = "memory_level_BM")
-
-write.table(pct_bm_wins, file = out$quant4$path)
-```

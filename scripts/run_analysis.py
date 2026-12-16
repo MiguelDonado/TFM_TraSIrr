@@ -35,7 +35,7 @@ by the run (combination) it came from. run_id is always added automatically.
       path: agent_state/BM/results.parquet
       last_episode_only: true    # keep only each run's last episode before concatenating
 
-  For an analysis built on exactly one run (e.g. RQ7):
+  For an analysis built on exactly one run (e.g. spatial_comparison_qualitative):
   single_run: true               # artifacts copied as-is; keys are local filenames (with extension)
   param_files:                   # write run params to text files
     network_stem.txt: network

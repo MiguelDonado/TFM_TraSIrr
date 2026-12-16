@@ -1,21 +1,23 @@
 """
-CLI driver for RQ7's edge-flow visualization.
+CLI driver for the edge-flow visualization of spatial_comparison_qualitative.
 
 Wraps run_edge_visualization() (sumo_edge_analysis.py) so it can be called
-from RQ7.qmd (R) via system2(), one call per (mode, metric, algorithm)
-combination, against the files scripts/run_analysis.py RQ7 downloaded from
-MLflow into r/RQ7/data/ (not the live local data/ files, which may belong
-to an unrelated, more recent run by the time the report is rendered).
+from r/spatial_comparison_qualitative/link.qmd via system2(), one call per
+(mode, metric, algorithm) combination, against the files run_analysis.py
+downloaded from MLflow into r/spatial_comparison_qualitative/data/ (not the
+live local data/ files, which may belong to an unrelated, more recent run by
+the time the report is rendered).
 
 Usage
 -----
-  python src/analysis/run_rq7_edge_viz.py --mode aggregated --metric density --algorithm BM
+  python src/analysis/run_edge_viz.py --mode aggregated --metric density --algorithm BM
 
-  python src/analysis/run_rq7_edge_viz.py --mode interval --period 900 --metric entered \
+  python src/analysis/run_edge_viz.py --mode interval --period 900 --metric entered \
       --algorithm duaIterate
 
-r/RQ7/data/ must already contain these five files, written by
-`python scripts/run_analysis.py RQ7` (listed in r/RQ7/data.yaml):
+r/spatial_comparison_qualitative/data/ must already contain these five files,
+written by `python scripts/run_analysis.py spatial_comparison_qualitative`
+(listed in its data.yaml):
   bm_edgedata.parquet, dua_edgedata.parquet, times_interval.parquet,
   routes_bm.rou.xml, routes_dua.rou.xml
 
@@ -33,8 +35,9 @@ from pathlib import Path
 import yaml
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-RQ7_DESIGN = BASE_DIR / "experiments" / "rq7" / "design.yaml"
-DATA_DIR = BASE_DIR / "r" / "RQ7" / "data"
+STUDY = "spatial_comparison_qualitative"
+DESIGN = BASE_DIR / "experiments" / STUDY / "design.yaml"
+DATA_DIR = BASE_DIR / "r" / STUDY / "data"
 
 sys.path.insert(0, str(BASE_DIR / "src"))
 from analysis.sumo_edge_analysis import run_edge_visualization
@@ -59,12 +62,12 @@ def _parse_args():
 
 def _simulation_end_time():
     """
-    end_time = warm_up_time + simulation_time of the base config RQ7's
+    end_time = warm_up_time + simulation_time of the base config the
     simulation run used, mirroring config.config's own end_time
     computation (see src/config/config.py) without needing to import
     config.config itself, which expects to be run as `main.py <config>`.
     """
-    with open(RQ7_DESIGN) as f:
+    with open(DESIGN) as f:
         base_config_path = yaml.safe_load(f)["base_config"]
     with open(base_config_path) as f:
         simulation = yaml.safe_load(f)["simulation"]

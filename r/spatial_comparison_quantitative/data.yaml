@@ -1,9 +1,10 @@
-# Data pulled from MLflow for RQ8 (BM vs duaIterate route/flow comparison across memory).
+# Data pulled from MLflow for spatial_comparison_quantitative (BM vs duaIterate
+# link flows and route dispersion, across memory levels).
 # duaIterate's routes/flows don't depend on BM's memory_level (only on seed),
 # so od_routes_dua/flows_dua end up with one duplicate copy per memory_level
-# within each seed: harmless, they are deduplicated in R.
-# Used by: python scripts/run_analysis.py RQ8
-source: RQ8
+# within each seed: harmless, each run's BM is compared with its own copy.
+# Used by: python scripts/run_analysis.py spatial_comparison_quantitative
+source: spatial_comparison_quantitative
 params: [seed, memory_level]
 artifacts:
   od_routes_bm:  environment/od_routes.parquet
