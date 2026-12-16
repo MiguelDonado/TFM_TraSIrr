@@ -31,16 +31,14 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 |--------|------|-------|
 | RQ1 | `rational` | Convergence of BM towards DUE |
 | RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
-| RQ3 | RQ2 | Memory level |
+| RQ3 | `memory_level` | Memory level |
 | RQ4 | RQ4 | Disruption and recovery |
 | RQ5 | RQ3 | Learning rate |
 | RQ6 | RQ11 | Risk aversion (travel-time variability) |
 | RQ7 | RQ12 | Waiting-time aversion |
 | RQ8 | RQ13 | Nonlinear response |
 | – | RQ5 | Heterogeneous memory |
-| – | RQ9 | Memory level vs route-choice diversity (reuses the runs of code RQ2) |
 | – | RQ10 | Learning process of one agent |
-| – | RQ14 | Memory level x learning rate |
 
 ---
 

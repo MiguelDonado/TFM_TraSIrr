@@ -2,7 +2,7 @@
 Prepare the data used by an analysis's R scripts.
 
 Usage:
-  python scripts/run_analysis.py <analysis>   e.g. RQ2
+  python scripts/run_analysis.py <analysis>   e.g. memory_level
 
   With a memory limit (if the pull goes over 6G, Linux kills only this
   script, instead of the whole computer freezing):
