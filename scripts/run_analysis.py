@@ -16,7 +16,7 @@ Usage:
   available. To limit memory there, set a memory limit on the app service
   in docker-compose.yml instead (e.g. mem_limit: 6g).
 
-<analysis> is the name of a folder under r/ (e.g. RQ3, or any side analysis)
+<analysis> is the name of a folder under r/ (e.g. learning_rate, or any side analysis)
 that contains a data.yaml spec. The spec says which MLflow runs to read,
 which params to attach and which artifacts to pull. The combined files are
 written to r/<analysis>/data/.
@@ -27,7 +27,7 @@ are added as columns, so each row in the combined DataFrame can be identified
 by the run (combination) it came from. run_id is always added automatically.
 
 ----- data.yaml -----
-  source: RQ3                    # study tag of the runs to read
+  source: learning_rate          # study tag of the runs to read
   params: [seed, learning_rate]  # MLflow params added as columns (run_id is always added)
   artifacts:                     # local name -> artifact path inside each run
     bm_rgap: DUE/BM/R-gap/rgap.parquet

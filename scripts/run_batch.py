@@ -233,7 +233,7 @@ def main():
         )
     for study in studies:
         if not re.match(r"^[A-Za-z0-9_]+$", study):
-            sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. RQ3, threshold_density).")
+            sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. learning_rate, threshold_density).")
 
     dev = "--dev" in sys.argv
     promote = "--promote" in sys.argv

@@ -1,6 +1,6 @@
 """
 Bulk-archives or bulk-restores MLflow simulation runs for a given study
-(a research question like RQ3, or a side study; see run_batch.py).
+(a research question like learning_rate, or a side study; see run_batch.py).
 
 Runs tagged status = "active" are the ones included in analysis (see
 run_analysis.py). When new simulation data replaces an old sweep for a
@@ -57,7 +57,7 @@ def manage_runs():
 
     study = args[0]
     if not re.match(r"^[A-Za-z0-9_]+$", study):
-        sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. RQ3, threshold_density).")
+        sys.exit(f"Invalid study name '{study}'. Use letters, digits and underscores only (e.g. learning_rate, threshold_density).")
 
     mode = MODES[mode_flags[0]]
     apply = "--apply" in sys.argv

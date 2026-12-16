@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ3 (learning-rate sensitivity).
-# Used by: python scripts/run_analysis.py RQ3
-source: RQ3
+# Data pulled from MLflow for learning_rate (learning-rate sensitivity).
+# Used by: python scripts/run_analysis.py learning_rate
+source: learning_rate
 params: [seed, learning_rate, n_agents, warm_up]
 artifacts:
   agents_od:        environment/agents_od.parquet

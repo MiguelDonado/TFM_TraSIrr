@@ -33,7 +33,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
 | RQ3 | `memory_level` | Memory level |
 | RQ4 | RQ4 | Disruption and recovery |
-| RQ5 | RQ3 | Learning rate |
+| RQ5 | `learning_rate` | Learning rate |
 | RQ6 | RQ11 | Risk aversion (travel-time variability) |
 | RQ7 | RQ12 | Waiting-time aversion |
 | RQ8 | RQ13 | Nonlinear response |
@@ -134,7 +134,7 @@ Before, every RQ had its own copy of the MLflow-download code. Now there is **on
 script**, and each analysis only *declares* what it needs in `r/<analysis>/data.yaml`:
 
 ```sh
-python scripts/run_analysis.py <analysis>     # e.g. RQ3
+python scripts/run_analysis.py <analysis>     # e.g. learning_rate
 ```
 
 It reads `r/<analysis>/data.yaml`, finds the matching runs, and writes the files to

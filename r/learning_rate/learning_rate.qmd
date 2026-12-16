@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ3:** Analyze whether the learning rate parameter affects
+**Learning rate:** Analyze whether the learning rate parameter affects
   the convergence speed of the BM model without significantly altering
   the final ability of the system to approach a DUE state.
 
@@ -77,7 +77,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ3","figures")
+fig_dir <- here("r","learning_rate","figures")
 out <- list(
   plot1  = list(path = file.path(fig_dir, "plot1_rgap_evolution_l_seed.png"),         width = 12, height = 6),
   plot2  = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_learning.png"), width = 12, height = 6),
@@ -97,7 +97,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ3")
+data <- load_rq_data("learning_rate")
 ```
 
 ```{r}
@@ -702,7 +702,7 @@ representative_OD <- OD_info |>
 # Efficiently dealing with large dataframes
 
 # 1. Partition parquet file
-pq_path_flow_paths <- here("r/RQ3/data/flow_paths_partitioned")
+pq_path_flow_paths <- here("r/learning_rate/data/flow_paths_partitioned")
 
 # Make sure folder is empty before writing, so we have a clean slate,
 # and dont gets mixed with previous stuff
