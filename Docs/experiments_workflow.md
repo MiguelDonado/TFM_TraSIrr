@@ -38,7 +38,22 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ7 | RQ12 | Waiting-time aversion |
 | RQ8 | RQ13 | Nonlinear response |
 | – | `heterogeneous_memory` | Heterogeneous memory |
-| – | RQ10 | Learning process of one agent |
+| – | `agent_learning_process` | Learning process of one agent |
+
+Thesis RQ2 (BM vs duaIterate) is split in two folders, because `run_analysis.py` fills
+each `data/` folder from either one run or a sweep:
+
+```
+r/spatial_comparison_qualitative/      ← 1 run
+├── link.qmd        sumo-gui replay
+├── path.qmd        route map for one OD
+└── data.yaml, data/, figures/
+
+r/spatial_comparison_quantitative/     ← sweep
+├── link.qmd        GEH
+├── path.qmd        effective routes + permutation test
+└── data.yaml, data/, figures/
+```
 
 ---
 

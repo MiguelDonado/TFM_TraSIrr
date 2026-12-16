@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ10:** Visualization of the learning process for a BM agent across some representative episodes.
+**Agent learning process:** Visualization of the learning process for a BM agent across some representative episodes.
   
 For more details, check the research questions document.
 
@@ -54,7 +54,7 @@ source(file = here("r","shared","save.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ10","figures")
+fig_dir <- here("r","agent_learning_process","figures")
 out <- list(
   plot1_mem1   = list(path = file.path(fig_dir, "plot1_agent_learning_mem1.png"),   width = 10.7, height = 9.12),
   plot1_mem0_1 = list(path = file.path(fig_dir, "plot1_agent_learning_mem0_1.png"), width = 10.7, height = 9.12)
@@ -69,7 +69,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ10")
+data <- load_rq_data("agent_learning_process")
 ```
 
 ```{r}
