@@ -34,7 +34,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ3 | `memory_level` | Memory level |
 | RQ4 | `disruption` | Disruption and recovery |
 | RQ5 | `learning_rate` | Learning rate |
-| RQ6 | RQ11 | Risk aversion (travel-time variability) |
+| RQ6 | `risk_aversion` | Risk aversion (travel-time variability) |
 | RQ7 | RQ12 | Waiting-time aversion |
 | RQ8 | RQ13 | Nonlinear response |
 | – | `heterogeneous_memory` | Heterogeneous memory |
