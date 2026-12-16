@@ -3,7 +3,7 @@ Here it is for your RQ3 data, within one congestion regime.
 **Observations:** 30 runs, each one final R-gap value: 10 seeds × 3 learning rates.
 
 **How they're organised:**
-- **Groups (the thing being tested):** the 3 learning rates, 0.3, 0.6 and 0.9, with 10 observations each.
+- **Explanatory variable:** the 3 learning rates, 0.3, 0.6 and 0.9, with 10 observations each.
 - **Blocks (what you shuffle within):** the 10 seeds, with 3 observations each, one per LR.
 
 ```

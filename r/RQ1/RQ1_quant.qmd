@@ -1,0 +1,109 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute: 
+  warning: false
+  message: false
+editor_options: 
+  chunk_output_type: console
+---
+
+**RQ1:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
+(DUE) in a microscopic SUMO traffic simulation?
+
+**Quantitative analysis**
+1. Percentage of converged seeds (below 5%). Permutation test
+2. Bayesian-change point model (optional, not very interested in this 
+particular plot)
+3. Average of the percentage of converged OD pairs per seed (below 5%). Permutation test
+
+Grouping variables: Congestion regime
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(ggbeeswarm)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Load shared quantitative metrics
+source(file = here("r","shared","metrics.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","RQ1","figures")
+out <- list(
+  table1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("RQ1")
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 1): rational drivers converge towards DUE.
+# A seed converges if the R-gap of its final episode is <= 5%.
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(congestion_regime = make_congestion_regime(n_agents)) |>
+  pct_converged_runs(threshold = convergence_threshold, group_vars = "congestion_regime")
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$table1$path)
+```
+
+```{r}
+#| label: quant3_mean_pct_converged_ods
+
+# Claim (plot 3): all OD pairs achieve good R-gap values (a good aggregate
+# R-gap is not just positive and negative OD pairs cancelling out).
+# Per seed: % of its OD pairs with final-episode R-gap <= threshold;
+# then averaged across seeds.
+pct_converged_ods_seeds <- data$bm_rgap_by_od |>
+  mutate(congestion_regime = make_congestion_regime(n_agents)) |>
+  mean_pct_converged_ods(threshold = convergence_threshold, group_vars = "congestion_regime")
+
+pct_converged_ods_seeds
+write.table(pct_converged_ods_seeds, file = out$table2$path)
+```

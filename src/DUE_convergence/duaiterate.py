@@ -290,7 +290,9 @@ def _parse_routes(routes_file):
 
 
 def _get_unique_routes(routes):
-    unique_routes = [list(x) for x in set(tuple(inner) for inner in routes)]
+    # sorted(): a set has no fixed order, so without it the same route could get
+    # a different route_id in each run
+    unique_routes = [list(x) for x in sorted(set(tuple(inner) for inner in routes))]
     return unique_routes
 
 

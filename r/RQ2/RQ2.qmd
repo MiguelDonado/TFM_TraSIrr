@@ -62,6 +62,9 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
+# Load quantitative metrics (pct_converged_runs, convergence_threshold)
+source(file = here("r","shared","metrics.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -76,7 +79,9 @@ fig_dir <- here("r","RQ2","figures")
 out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),      width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_memory.png"),  width = 12, height = 6),
-  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6)
+  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6),
+  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  quant2 = list(path = file.path(fig_dir, "quant2_route_flow_stability.txt"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -180,6 +185,26 @@ theme(
 )
 
 save_plot(out$plot1)
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 1): regardless of the memory level, BM converges towards DUE.
+# A seed converges if the R-gap of its final episode is <= 5%.
+# Uses all seeds and all tested memory levels (not only the ones shown in plot 1).
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("congestion_regime", "memory_level")
+  )
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
 ```
 
 ## Interpretation plot 1
@@ -465,125 +490,29 @@ ggplot(
 save_plot(out$plot3)
 ```
 
-
 ```{r}
-#| label: data_plot3_b
+#| label: quant2_route_flow_stability
 
-# 1. We need to determine the convergence episode for each memory level and for the particular scenario (seed, OD pair)
-
-# We define convergence episode to be the episode at which the aggregate R-gap goes below a certain value and remains below that value until the end of training
-rgap_threshold <- 7.5
-
-convergence_episodes <- data$bm_rgap |> 
-  filter(
-    # Filter by the particular scenario
-    seed == representative_seed, 
-    memory_level %in% representative_memory_levels,
-  ) |> 
-  select(-c(run_id, warm_up, seed)) |> 
+# Claim (plot 3): lower memory -> route flows fluctuate more.
+# Uses all seeds, OD pairs and memory levels (not only the ones in plot 3).
+# One row per run
+flow_stability_runs <- data$flow_paths |>
+  distinct(run_id, seed, memory_level, n_agents) |>
+  left_join(route_share_sd_runs(data$flow_paths), by = "run_id") |>
   mutate(
     congestion_regime = make_congestion_regime(n_agents),
-    memory_level = as.numeric(memory_level)
-  ) |> 
-  select(-c(n_agents)) |> 
-  mutate(
-    below = rgap < rgap_threshold
-  ) |> 
-  group_by(congestion_regime, memory_level) |> 
-  # TRUE if all remaining episodes are below threshold
-  mutate(
-    remainder = map_lgl(
-      # Returns a vector with all the row numbers
-      row_number(),
-      \(x) all(below[x:n()])
-      )
-  ) |> 
-  filter(remainder) |> 
-  slice_head(n = 1) |> 
-  rename(
-    convergence_episode = episode
-  ) |> 
-  ungroup() |> 
-  select(-c(below, remainder))
-
-last_episodes <- data$bm_rgap |> 
-  filter(
-    # Filter by the particular scenario
-    seed == representative_seed, 
-    memory_level %in% representative_memory_levels,
-  ) |> 
-  select(-c(run_id, warm_up, seed)) |> 
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    memory_level = as.numeric(memory_level)
-  ) |> 
-  select(-c(n_agents)) |> 
-  group_by(congestion_regime, memory_level) |> 
-  slice_tail(n = 1) |> 
-  select(-rgap) |> 
-  rename(last_episode = episode)
-```
-
-```{r}
-# Compute FSD (over the last X episodes after convergence)
-
-n_episodes <- 20
-
-# Check to make sure all the cases have X episodes after convergence
-has_x_episodes_after_convergence <- convergence_episodes |> 
-  left_join(last_episodes, by = c("congestion_regime", "memory_level")) |> 
-  mutate(exists_x_episodes_after_convergence = (last_episode - convergence_episode) > n_episodes)
-
-if (!all(has_x_episodes_after_convergence$exists_x_episodes_after_convergence)){
-  stop("FSD cannot be computed, because some scenario does not have x episodes 
-       after having converged to DUE")
-}
-
-FSD_df <- flow_paths_df |> 
-  arrange(path, episode) |> 
-  group_by(memory_level, congestion_regime, path) |>
-  slice_tail(n = n_episodes) |> 
-  summarise(
-    FSD = sd(flow)
-  ) |> 
-  ungroup() |> 
-  mutate(
-    memory_level = as.numeric(memory_level)
+    memory_level      = as.numeric(memory_level)
   )
 
-FSD_df_summary <- FSD_df |> 
-  group_by(memory_level, congestion_regime) |> 
+# Per memory level (and congestion regime): mean over seeds
+flow_stability <- flow_stability_runs |>
   summarise(
-    mean_FSD = mean(FSD),
-  ) |> 
-  ungroup()
+    n_seeds             = n(),
+    mean_route_share_sd = mean(route_share_sd),
+    .by = c(congestion_regime, memory_level)
+  ) |>
+  arrange(congestion_regime, memory_level)
+
+flow_stability
+write.table(flow_stability, file = out$quant2$path)
 ```
-
-```{r}
-#| label: plot3_b
-
-ggplot(
-  data = FSD_df_summary,
-  mapping = aes(y = memory_level, x = mean_FSD, group = 1)
-) +
-  geom_point(size = 2.5) +
-  labs(
-    title="Flow variability",
-    y = "Memory",
-    x = "Mean FSD"
-    ) +
-  theme_minimal(base_size = 10) +
-  theme(
-    plot.title = element_text(size = 10, face = "bold", hjust = 0.5),
-    panel.grid.minor = element_blank(),
-    panel.grid.major.x = element_blank(),
-  ) +
-  scale_y_reverse(
-    breaks = as.numeric(representative_memory_levels)
-  )
-```
-
-
-
-
-
