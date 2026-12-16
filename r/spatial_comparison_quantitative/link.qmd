@@ -1,0 +1,184 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "11/aug/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Spatial comparison, links (quantitative):** Quantitative comparison of link
+flows produced by Bush-Mosteller vs `duaIterate`, across memory levels.
+
+The qualitative comparison (one run, `memory_level=1`) is in
+`r/spatial_comparison_qualitative/link.qmd`.
+
+Grouping variables: Memory_level
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(patchwork)
+library(xml2)
+library(glue)
+library(gt)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Load quantitative metrics (geh, GEH thresholds)
+source(file = here("r","shared","metrics.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","spatial_comparison_quantitative","figures")
+out <- list(
+  quant1 = list(path = file.path(fig_dir, "link_quant1_geh_runs.txt")),
+  quant2 = list(path = file.path(fig_dir, "link_quant2_geh_median.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("spatial_comparison_quantitative", files = c(
+  "od_routes_bm",
+  "od_routes_dua",
+  "flows_bm",
+  "flows_dua"
+))
+```
+
+```{r}
+#| label: link_flows_bm
+
+# route_id is only unique within an OD pair
+# run_id identifies the run the data came from (seed/memory_level kept as labels)
+bm_edges_routes <- data$od_routes_bm
+
+bm_flow_routes <- data$flows_bm |>
+  filter(episode == max(episode), .by = run_id) |>
+  summarise(flow = sum(count), .by = c(run_id, origin, destination, path)) |> # Sum across time intervals
+  rename(dest = destination, route_id = path)
+
+bm_edges_flows <- bm_edges_routes |>
+  left_join(bm_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
+  mutate(flow = coalesce(flow, 0)) |>
+  summarise(
+    # Keep seed and memory_level
+    seed         = first(seed),
+    memory_level = first(memory_level),
+    flow         = sum(flow),
+    .by = c(run_id, edge)    # Knowing flows on routes -> we know flow on edges
+  )
+```
+
+```{r}
+#| label: link_flows_dua
+
+# run_id identifies the simulation run, and each run has both BM and duaIterate
+dua_edges_routes <- data$od_routes_dua
+
+# Flow per route (summed over departure time intervals)
+# We just need the run_id to identify, we dont need the seed and memory level
+dua_flow_routes <- data$flows_dua |>
+  summarise(flow = sum(count), .by = c(run_id, origin, destination, path)) |>  # Sum across time intervals
+  rename(dest = destination, route_id = path)
+
+dua_edges_flows <- dua_edges_routes |>
+  left_join(dua_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
+  mutate(flow = coalesce(flow, 0)) |>
+  summarise(flow = sum(flow), .by = c(run_id, edge))
+```
+
+```{r}
+#| label: link_flows_table
+
+# Each run's BM flows are compared with the same run's duaIterate flows
+edge_flows_table <- full_join(
+  bm_edges_flows,
+  dua_edges_flows,
+  by = c("run_id", "edge"),
+  suffix = c("_BM", "_DUE")
+) |>
+  mutate(
+    flow_BM = coalesce(flow_BM, 0),
+    flow_DUE = coalesce(flow_DUE, 0)
+  )
+```
+
+```{r}
+#| label: link_flow_geh_runs
+
+# One row per run (seed x memory_level): % of links whose BM flow matches
+# duaIterate's (GEH < 5), and whether the run is a good fit (>= 85% of links).
+link_flow_geh_runs <- edge_flows_table |>
+  # Edges used by neither algorithm: GEH is 0/0, and they say nothing about the fit
+  filter(flow_BM > 0 | flow_DUE > 0) |>
+  # Compute geh for each link and run
+  mutate(geh = geh(flow_BM, flow_DUE)) |>
+  summarise(
+    # Keep seed and memory_level
+    seed                  = first(seed),
+    memory_level          = first(memory_level),
+    n_links               = n(),
+    pct_links_geh_below_5 = 100 * mean(geh < geh_threshold),
+    good_fit              = pct_links_geh_below_5 >= geh_pct_links_threshold,
+    .by = run_id
+  ) |>
+  arrange(desc(memory_level), seed)
+
+write.table(link_flow_geh_runs, file = out$quant1$path)
+```
+
+```{r}
+#| label: link_flow_geh_median
+
+# Per memory level: median, across seeds, of the % of links with GEH < 5
+link_flow_geh_median <- link_flow_geh_runs |>
+  summarise(
+    n_runs                       = n(),
+    n_good_fit                   = sum(good_fit),
+    median_pct_links_geh_below_5 = median(pct_links_geh_below_5),
+    .by = memory_level
+  )
+
+write.table(link_flow_geh_median, file = out$quant2$path)
+```
+

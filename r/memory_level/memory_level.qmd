@@ -1,0 +1,518 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute: 
+  warning: false
+  message: false
+editor_options: 
+  chunk_output_type: console
+---
+
+**Memory level:** Analyze whether reducing the memory level of agents
+  prevents the BM model from converging towards a DUE state
+
+Convergence is measured via three R-gap variants computed by the `DUE_convergence`
+package: aggregated R-gap (overall convergence level), refined R-gap by departure
+interval (temporal heterogeneity), and OD-specific R-gap (spatial heterogeneity).
+BM is compared against `duaIterate` — SUMO's built-in DUE solver — as a sanity-check
+baseline.
+
+On this research question only the aggregated R-gap will be considered.
+
+**Qualitative metrics:**
+1. Aggregated R-gap for different memory levels across episodes (representative learning dynamics)
+2. Sensitivity analysis
+3. Variability across seeds
+For more details, check the research questions document.
+
+**Quantitative metrics:**
+
+
+
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(glue)
+library(ggtext)
+library(patchwork)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Load quantitative metrics (pct_converged_runs, convergence_threshold)
+source(file = here("r","shared","metrics.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","memory_level","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),      width = 12, height = 6),
+  plot2 = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_memory.png"),  width = 12, height = 6),
+  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6),
+  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  quant2 = list(path = file.path(fig_dir, "quant2_route_flow_stability.txt"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+
+```{r}
+#| label: data
+
+data <- load_rq_data("memory_level")
+```
+
+```{r}
+#| label: representative_seeds_spaghetti_plots
+
+representative_seeds <- pick_representative_seeds(data$bm_rgap)
+labels_seeds <- paste0("S", seq_along(representative_seeds))
+```
+
+```{r}
+#| label: get_warm_up_period(exploration)
+
+exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
+```
+
+## Network equilibrium
+
+```{r}
+#| label: data_plot1
+
+representative_memory_levels <- c("1.0","0.6","0.2")
+representative_memory_levels_labels <- map_chr(representative_memory_levels, \(x) paste0("Memory = ", x))
+
+# Not aggregating mean +/- SD across seeds here: seeds finish training at very
+# different episode counts (e.g. High regime: some stop by episode ~22, one
+# runs to 129), so for a large share of each panel's episode range the "mean"
+# would silently collapse to a single seed's raw value (SD undefined). Each
+# seed's own trajectory is plotted instead - no cross-seed averaging, so no
+# misleading shrinking-N problem.
+
+rgap_df <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    ) |>
+  filter(
+    seed %in% representative_seeds
+  ) |> 
+  mutate(
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds)
+  ) |> 
+  filter(
+    memory_level %in% representative_memory_levels
+  ) |> 
+  mutate(
+    memory_level_fct = factor(memory_level, levels = representative_memory_levels, labels = representative_memory_levels_labels) 
+  ) |> 
+  mutate(memory_level_fct = fct_rev(memory_level_fct))
+```
+
+```{r}
+#| label: breaks_plot1
+
+# Last episode shown on the x-axis (used by scale_x_episode())
+max_episode <- max(data$bm_rgap$episode)
+```
+
+```{r}
+#| label: plot1
+
+upper_limit_y_axis <- quantile(rgap_df$rgap, probs = c(0.95))
+
+ggplot(
+  data = rgap_df,
+  mapping = aes(x = episode, y = rgap, group = seed_fct)
+) +
+  warm_up_region(exploration_phase_floor) +
+  geom_line(alpha = 0.6, linewidth = 0.4) +
+  geom_hline(yintercept = 0, alpha = 0.6, linewidth = 0.7, color = "#7D7D7D") +
+  geom_hline(
+    yintercept = 5,
+    colour = "grey40",
+    linetype = "longdash",
+    linewidth = 0.5
+  ) +
+  facet_grid(memory_level_fct ~ congestion_regime) +
+  labs(
+    title = "R-gap evolution across episodes",
+    subtitle = "Representative learning trajectories for three memory levels and three random seeds (BM)",
+    x = "Episode",
+    y = "R-gap (%)"
+  ) +
+coord_cartesian(ylim=c(-5,upper_limit_y_axis)) +
+   scale_x_episode(max_episode, exploration_phase_floor) +
+theme(
+  axis.title.x = element_text(margin = margin(t = 1)),
+  axis.text.x = element_text(angle = 30, hjust = 1),
+  strip.text.y = element_text(angle = 0, size = 10)
+)
+
+save_plot(out$plot1)
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 1): regardless of the memory level, BM converges towards DUE.
+# A seed converges if the R-gap of its final episode is <= 5%.
+# Uses all seeds and all tested memory levels (not only the ones shown in plot 1).
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("congestion_regime", "memory_level")
+  )
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
+```
+
+## Interpretation plot 1
+
+- **Oscillatory behavior**:
+There is no evidence that decreasing memory produces oscillatory behavior.
+
+- **DUE convergence**:
+All memory levels eventually approach similar low R-gap values (DUE state)
+
+- **Behavioral convergence**:
+Higher memory levels lead to earlier stabilization of the agents policies.
+
+- **Robustness across seeds**:
+Similar results are obtained across seeds.
+
+Hence memory has relatively influence on the evolution of the aggregated R-gap, but it has a clear influence on behavioral convergence.
+
+Intuitively, higher memory enables agents to accumulate knowledge over time, leading to earlier stabilization of route-choice policies. Lower memory places greater emphasis on recent experiences, causing policies to continue adapting for more episodes.
+
+```{r}
+#| label: data_plot2
+#| eval: false
+
+sensitivity_df <- data$bm_rgap |> 
+  mutate(
+    memory_level = as.numeric(memory_level),
+    congestion_regime = make_congestion_regime(n_agents),
+  ) |> 
+  select(-c(n_agents)) |> 
+  group_by(seed, congestion_regime, memory_level) |> 
+  slice_max(episode, n = 1) |> 
+  ungroup() 
+
+sensitivity_df_summary <- sensitivity_df |> 
+  group_by(memory_level, congestion_regime) |> 
+  summarise(
+    median_rgap = median(rgap)
+  ) |> 
+  ungroup()
+
+```
+
+```{r}
+#| label: plot2
+#| eval: false
+
+ggplot(
+  data = sensitivity_df_summary,
+  mapping = aes(
+    x = memory_level,
+    y = median_rgap
+  )
+) +
+  geom_point() +
+  geom_line(linewidth=1.4) +
+  geom_line(
+    data = sensitivity_df,
+    mapping = aes(
+      x = memory_level,
+      y = rgap,
+      group = seed
+    ),
+    linewidth = 0.45,
+    alpha = 0.6,
+    colour = "grey60"
+  ) +
+  facet_wrap(~congestion_regime) +
+  labs(
+    title = "Sensitivity of R-gap to memory level",
+    subtitle = "Final-episode R-gap for five random seeds (thin lines) \nand their median (thick line)",
+    x = "Memory level",
+    y = "R-gap (%)"
+  ) + 
+  scale_x_continuous(
+    breaks = unique(sensitivity_df$memory_level)
+  )
+
+save_plot(out$plot2)
+```
+
+The second plot relative to the sensitivity of the r-gap to the memory level, 
+is not included. When there is no sensitivity, it's enough with the first plot. The second plot is only necessary in the case that there is sensitivity.
+
+
+## Behavioral convergence
+```{r}
+#| label: data_plot_3_route_flow
+
+# Things to take into account:
+# 1. OD matrix is different across congestion_regimes (keeping everything else constant)
+# 2. OD matrix is different across seeds (keeping everything else constant)
+# 3. OD matrix is the same across memory levels (keeping everything else constant)
+
+# When analyzing the impact of memory level on the route flow evolution, we just want to analyze one OD from a FIXED OD MATRIX!!!
+###########################
+# Hence to choose our representative OD we have to pick:
+# #########################
+# 1. representative_seed
+representative_seed <- representative_seeds[2]
+# 2. representative_congestion
+representative_congestion <- 2000
+representative_congestion_label <- "High (2000)"
+# 3. random_memory_level
+set.seed(123)
+random_memory_level <- sample(unique(data$demand_odt$memory_level), size = 1)
+
+# To choose a representative OD, basically we are going to select an OD with a high number of available routes and a high demand. So we need two things:
+
+# 1. OD matrix (contains the demand on each OD for this scenario)
+OD_matrix <- data$demand_odt |> 
+  filter(
+    memory_level == random_memory_level,
+    seed == representative_seed, 
+    n_agents == representative_congestion
+  ) |> 
+  select(-c(run_id, warm_up, memory_level)) |> 
+  group_by(origin, destination, seed, n_agents) |> 
+  summarise(demand = sum(count)) |> 
+  ungroup() |> 
+  rename(
+    dest = destination
+  )
+
+# 2. OD_routes (available routes for each OD)
+OD_routes <- data$od_routes |> 
+  filter(
+    memory_level == random_memory_level,
+    seed == representative_seed, 
+    n_agents == representative_congestion
+  ) |> 
+  select(-c(run_id, seed, memory_level, n_agents, warm_up)) |> 
+  group_by(origin, dest) |> 
+  summarise(
+    n_routes = n_distinct(route_id)
+  ) |> 
+  ungroup()
+
+# JOIN: od_matrix + od_routes
+OD_info <- OD_matrix |> 
+  left_join(OD_routes, by = c("origin", "dest"))
+
+representative_OD <- OD_info |> 
+  arrange(desc(n_routes),desc(demand)) |> 
+  slice(9) |> 
+  select(-c(seed, n_agents))
+```
+
+```{r}
+#| label: data_plot_3_route_flow_2
+
+# Now that we have the scenario (defined by the seed and congestion_regime) 
+# and we also have the representative OD whose paths we want to analyze, 
+# we need to do the following:
+
+# 1. Compute the flow on each route of the representative OD per episode
+# Efficiently dealing with large dataframes
+
+# 1. Partition parquet file
+pq_path_flow_paths <- here("r/memory_level/data/flow_paths_partitioned")
+
+if (dir.exists(pq_path_flow_paths)) {
+  unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)
+}
+
+dir.create(pq_path_flow_paths, recursive = TRUE)
+
+data$flow_paths |> 
+  group_by(path) |> 
+  write_dataset(path = pq_path_flow_paths, format = "parquet")
+
+# 2. List partitioned parquet files
+tibble(
+  files = list.files(pq_path_flow_paths, recursive = TRUE),
+  size_MB = file.size(file.path(pq_path_flow_paths, files)) / 1024^2
+)
+
+# 3. Use dplyr with arrow
+flow_paths_pq <- open_dataset(pq_path_flow_paths)
+query <- flow_paths_pq |> 
+  filter(
+    # Filter by the particular scenario
+    seed == representative_seed, 
+    n_agents == representative_congestion,
+    memory_level %in% representative_memory_levels,
+    # Filter by the particular OD
+    origin == representative_OD$origin,
+    destination == representative_OD$dest,
+  ) |> 
+  group_by(episode, path, memory_level) |> 
+  summarise(
+    flow = sum(count)
+  ) |> 
+  ungroup()
+
+flow_paths_df_query <- query |> collect()
+
+# Check: The sum of flows across paths for the particular OD for one episode should be equal to the demand on that OD
+check_demand_od_df <- flow_paths_df_query |> 
+  group_by(episode, memory_level) |> 
+  summarise(
+    demand = sum(flow)
+  ) |> ungroup()
+
+demand_od_sum_paths <- unique(check_demand_od_df$demand)
+demand_od <- representative_OD$demand
+
+if (demand_od != demand_od_sum_paths) {
+  stop("Something is wrong in the computation of path flows for the particular OD and scenario.")
+}
+```
+
+```{r}
+#| label: data_plot_3_part_3
+
+# Now we still have to manipulate a bit the flow paths on the particular OD and scenario, so that is properly visualized in the plot
+
+# 1. Handling some things to convert path variable to factor
+path_levels <- as.character(sort(unique(flow_paths_df_query$path)))
+path_levels_labels <- as.character(sort(unique(flow_paths_df_query$path + 1)))
+
+flow_paths_df <- flow_paths_df_query |> 
+  mutate(
+    # Convert to factors
+    congestion_regime = representative_congestion_label,
+    memory_level_fct = forcats::fct_rev(factor(
+      memory_level, 
+      levels = representative_memory_levels, 
+      labels = representative_memory_levels_labels)),
+    path = factor(
+      path, 
+      levels = path_levels,
+      labels = path_levels_labels
+    )
+  )
+```
+
+
+```{r}
+#| label: plot3
+
+# This plots refers to a particular OD, for a particular seed and congestion regime, and facet for some representative memory_levels. 
+
+ggplot(
+  data = flow_paths_df, 
+  mapping = aes(x = episode, y = flow, group = path, color = path)
+) +
+  facet_grid(memory_level_fct ~ .) +
+  labs(
+    color = "Route",
+    y = "Route flow",
+    x = "Episode",
+  ) +
+  # Shaded region
+  warm_up_region(exploration_phase_floor, label = TRUE, label_size = 4) +
+  geom_line(linewidth = 0.7) +
+  # Change color scale
+  scale_color_manual(
+    values = c(
+      "#000000",
+      "#6B6D68",
+      "#d2d4c8"
+    )
+  ) +
+  # Tweak miscellaneous stuff
+  theme(
+    legend.title = element_text(size = 11),
+    legend.text  = element_text(size = 10),
+    plot.subtitle = element_text(size = 11),
+    strip.text.y = element_text(angle = 0, size = 10),
+    panel.grid.major.y = element_line(
+      color = "#E7E5DB",
+      linewidth = 0.30
+    ),
+  ) +
+  labs(
+    title = "Behavioral convergence: Route flow stability",
+    subtitle = glue(
+      "{representative_congestion_label} | Seed {representative_seed} | OD pair: {representative_OD$origin} → {representative_OD$dest}"
+    )
+  )
+
+save_plot(out$plot3)
+```
+
+```{r}
+#| label: quant2_route_flow_stability
+
+# Claim (plot 3): lower memory -> route flows fluctuate more.
+# Uses all seeds, OD pairs and memory levels (not only the ones in plot 3).
+# One row per run
+flow_stability_runs <- data$flow_paths |>
+  distinct(run_id, seed, memory_level, n_agents) |>
+  left_join(route_share_sd_runs(data$flow_paths), by = "run_id") |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level)
+  )
+
+# Per memory level (and congestion regime): mean over seeds
+flow_stability <- flow_stability_runs |>
+  summarise(
+    n_seeds             = n(),
+    mean_route_share_sd = mean(route_share_sd),
+    .by = c(congestion_regime, memory_level)
+  ) |>
+  arrange(congestion_regime, memory_level)
+
+flow_stability
+write.table(flow_stability, file = out$quant2$path)
+```

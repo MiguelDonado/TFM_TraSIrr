@@ -15,31 +15,45 @@ r/<analysis>/data/*.parquet  ──load_rq_data()──▶  r/<analysis>/<analys
 
 ## 0. Concepts
 
-- **Study**: a set of simulations defined by one grid. A research question (RQ1, RQ2, ...)
+- **Study**: a set of simulations defined by one grid. A research question (e.g. `rational`)
   is one kind of study, but a study can have **any name** (e.g. `threshold_density`).
   Names may only use letters, digits and underscores.
 - **Analysis**: a folder under `r/` that pulls the runs of a study from MLflow and makes
   the plots. 
 
-### RQ numbers: thesis vs code
+### Thesis RQs and their names in the code
 
-The RQ numbers in the code (`experiments/`, `r/`, MLflow `study` tag) are **not** the
-ones in the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
+The code (`experiments/`, `r/`, MLflow `study` tag) uses concept names instead of RQ
+numbers. `Docs/Research/Analysis/analysis.md` uses the thesis numbers. Some comments in
+`src/` still have old code numbers, which are **not** the thesis ones.
 
 | Thesis | Code | Topic |
 |--------|------|-------|
-| RQ1 | RQ1 | Convergence of BM towards DUE |
-| RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
-| RQ3 | RQ2 | Memory level |
-| RQ4 | RQ4 | Disruption and recovery |
-| RQ5 | RQ3 | Learning rate |
-| RQ6 | RQ11 | Risk aversion (travel-time variability) |
-| RQ7 | RQ12 | Waiting-time aversion |
-| RQ8 | RQ13 | Nonlinear response |
-| – | RQ5 | Heterogeneous memory |
-| – | RQ9 | Memory level vs route-choice diversity (reuses the runs of code RQ2) |
-| – | RQ10 | Learning process of one agent |
-| – | RQ14 | Memory level x learning rate |
+| RQ1 | `rational` | Convergence of BM towards DUE |
+| RQ2 | `spatial_comparison_qualitative`, `spatial_comparison_quantitative` | BM vs duaIterate. Each has `link.qmd` and `path.qmd`. Qualitative: one run. Quantitative: sweep over seeds and memory levels |
+| RQ3 | `memory_level` | Memory level |
+| RQ4 | `disruption` | Disruption and recovery |
+| RQ5 | `learning_rate` | Learning rate |
+| RQ6 | `risk_aversion` | Risk aversion (travel-time variability) |
+| RQ7 | `waiting_time_aversion` | Waiting-time aversion |
+| RQ8 | `nonlinear_response` | Nonlinear response |
+| – | `heterogeneous_memory` | Heterogeneous memory |
+| – | `agent_learning_process` | Learning process of one agent |
+
+Thesis RQ2 (BM vs duaIterate) is split in two folders, because `run_analysis.py` fills
+each `data/` folder from either one run or a sweep:
+
+```
+r/spatial_comparison_qualitative/      ← 1 run
+├── link.qmd        sumo-gui replay
+├── path.qmd        route map for one OD
+└── data.yaml, data/, figures/
+
+r/spatial_comparison_quantitative/     ← sweep
+├── link.qmd        GEH
+├── path.qmd        effective routes + permutation test
+└── data.yaml, data/, figures/
+```
 
 ---
 
@@ -81,7 +95,7 @@ Always include `seed` as a grid axis: results are summarised as mean ± sd over 
 ```sh
 python scripts/run_batch.py <study> [<study> ...]    # production
 python scripts/run_batch.py <study> --dev            # dev scale (design_dev.yaml)
-python scripts/run_batch.py RQ1 RQ2 --shutdown       # power off when done
+python scripts/run_batch.py <study> --shutdown       # power off when done
 python scripts/run_batch.py <study> --promote        # runs become active when they finish
 python scripts/run_batch.py <study> --promote --archive-previous   # ...and replace the old final sweep
 ```
@@ -98,7 +112,7 @@ python scripts/run_batch.py <study> --promote --archive-previous   # ...and repl
 - Log (console + file): `experiments/logs/<timestamp>.log`, with a summary at the end
   (`OK`, `FAILED`, `SKIPPED` if the design file doesn't exist).
 - Each run is tagged in MLflow with `study = <study>` (exactly as typed on
-  the command line, e.g. `RQ1`).
+  the command line, e.g. `rational`).
 
 ---
 
@@ -135,7 +149,7 @@ Before, every RQ had its own copy of the MLflow-download code. Now there is **on
 script**, and each analysis only *declares* what it needs in `r/<analysis>/data.yaml`:
 
 ```sh
-python scripts/run_analysis.py <analysis>     # e.g. RQ3
+python scripts/run_analysis.py <analysis>     # e.g. learning_rate
 ```
 
 It reads `r/<analysis>/data.yaml`, finds the matching runs, and writes the files to
@@ -153,7 +167,7 @@ Each artifact is downloaded from **every** matching run and concatenated into on
 parquet file, `r/<analysis>/data/<name>.parquet`.
 
 ```yaml
-source: RQ13                                   # study tag of the runs to read
+source: nonlinear_response                     # study tag of the runs to read
 params: [seed, warm_up, stimulus_tau, memory_level]   # MLflow params added as columns
 artifacts:                                     # local name -> artifact path inside each run
   bm_rgap:    DUE/BM/R-gap/rgap.parquet
@@ -175,15 +189,15 @@ Per-artifact options (long form):
 |--------|--------------|
 | `last_episode_only: true` | Keep only each run's last episode before concatenating. For large episode-indexed files (e.g. `bm_results`) when only the final state is needed; keeps memory low |
 
-### 4.2 Single-run analysis (e.g. RQ7)
+### 4.2 Single-run analysis (e.g. spatial_comparison_qualitative)
 
 For an analysis built on exactly **one** run. It copies the files exactly as they are. It fails if more than one active run matches: archive the extra ones first.
 
 ```yaml
-source: RQ7
+source: spatial_comparison_qualitative
 single_run: true
 param_files:                    # write run params to text files
-  network_stem.txt: network     # r/RQ7/data/network_stem.txt contains params.network
+  network_stem.txt: network     # data/network_stem.txt contains params.network
 artifacts:
   bm_edgedata.parquet: processed/edgedata.parquet
   routes_bm.rou.xml:   DUE/BM/routes_last_episode.rou.xml

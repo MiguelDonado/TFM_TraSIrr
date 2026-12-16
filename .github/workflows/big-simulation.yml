@@ -1,4 +1,4 @@
-# Checks that a full-size simulation (RQ1, seed 8, 2000 agents) still gives the same results
+# Checks that a full-size simulation (rational, seed 8, 2000 agents) still gives the same results
 name: Big simulation
 
 on:

@@ -1,0 +1,20 @@
+# Data pulled from MLflow for spatial_comparison_qualitative (BM vs duaIterate, links and paths).
+# A single run, not a multi-seed comparison: artifacts are copied as-is.
+# Used by: python scripts/run_analysis.py spatial_comparison_qualitative
+source: spatial_comparison_qualitative
+single_run: true
+param_files:
+  network_stem.txt: network        # used in path.qmd to build the network geometry
+artifacts:
+  # link.qmd (sumo-gui replay) inputs
+  bm_edgedata.parquet:    processed/edgedata.parquet
+  dua_edgedata.parquet:   DUE/duaIterate/edgedata/edgedata.parquet
+  times_interval.parquet: environment/times_interval.parquet
+  routes_bm.rou.xml:      DUE/BM/routes_last_episode.rou.xml
+  routes_dua.rou.xml:     DUE/duaIterate/routes_last_iteration.rou.xml
+  # path.qmd (route composition) inputs
+  demand_odt.parquet:     DUE/generic/demand_odt.parquet
+  od_routes_bm.parquet:   environment/od_routes.parquet
+  od_routes_dua.parquet:  DUE/duaIterate/od_routes.parquet
+  flows_bm.parquet:       DUE/BM/flows_paths_odtp_k.parquet
+  flows_dua.parquet:      DUE/duaIterate/flows_paths_odtp_k.parquet

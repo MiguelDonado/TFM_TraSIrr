@@ -1,4 +1,4 @@
-Here it is for your RQ3 data, within one congestion regime.
+Here it is for your learning rate data, within one congestion regime.
 
 **Observations:** 30 runs, each one final R-gap value: 10 seeds × 3 learning rates.
 

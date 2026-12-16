@@ -7,18 +7,18 @@
 # frames, one element per file, named by the file name without extension
 # (e.g. data$bm_rgap for bm_rgap.parquet).
 #
-# rq:    folder name under r/, e.g. "RQ3"
+# rq:    folder name under r/, e.g. "learning_rate"
 # files: optional character vector of file names without extension, e.g.
 #        c("bm_rgap", "od_routes"), to read only those (useful to skip large
 #        files like bm_results). NULL (default) reads every parquet in the folder.
 #
 # Examples:
-#   # Load every parquet file in r/RQ3/data
-#   data <- load_rq_data("RQ3")
+#   # Load every parquet file in r/learning_rate/data
+#   data <- load_rq_data("learning_rate")
 #
 #   # Load only some files (skips large ones like bm_results)
-#   data <- load_rq_data("RQ3", files = c("bm_rgap", "od_routes"))
-#   data$bm_rgap   # data frame read from r/RQ3/data/bm_rgap.parquet
+#   data <- load_rq_data("learning_rate", files = c("bm_rgap", "od_routes"))
+#   data$bm_rgap   # data frame read from r/learning_rate/data/bm_rgap.parquet
 load_rq_data <- function(rq, files = NULL) {
   data_dir <- here("r", rq, "data")
 

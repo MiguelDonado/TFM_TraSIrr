@@ -1,3 +1,4 @@
+- Al drivers improve their mean travel time over time?. I mean i have checked for the aggregated mean travel times improves, but it could also be helpful to know if all drivers improve individually
 - Solucionar tema mismatch entre RQ number en la thesis y en codigo.
 - Pasar a latex las metricas
 1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
