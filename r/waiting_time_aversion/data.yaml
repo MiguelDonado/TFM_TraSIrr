@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ12 (waiting-time aversion).
-# Used by: python scripts/run_analysis.py RQ12
-source: RQ12
+# Data pulled from MLflow for waiting_time_aversion (time spent fully stopped).
+# Used by: python scripts/run_analysis.py waiting_time_aversion
+source: waiting_time_aversion
 params: [seed, warm_up, waiting_time_sensitivity, network]
 artifacts:
   bm_results: agent_state/BM_results.parquet

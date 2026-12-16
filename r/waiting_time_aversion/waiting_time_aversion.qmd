@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ12:** Question: Analyze how incorporating
+**Waiting-time aversion:** Analyze how incorporating
 waiting time into the generalized perceived route cost affects route-choice
 behavior, learning dynamics, and convergence properties of the BM
 model.
@@ -75,7 +75,7 @@ source(file = here("r","shared","save.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ12","figures")
+fig_dir <- here("r","waiting_time_aversion","figures")
 out <- list(
   plot1           = list(path = file.path(fig_dir, "plot1_waitingTime_sensitivity_mechanism.png"), width = 12,   height = 6),
   plot2           = list(path = file.path(fig_dir, "plot2_convergence_plot.png"),                  width = 12,   height = 6),
@@ -94,7 +94,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ12")
+data <- load_rq_data("waiting_time_aversion")
 ```
 
 ```{r}
@@ -569,7 +569,7 @@ representative_OD <- data$demand_odt |> filter(
 # Efficiently dealing with large dataframes
 
 # 1. Partition parquet file
-pq_path_flow_paths <- here("r/RQ12/data/flow_paths_partitioned")
+pq_path_flow_paths <- here("r/waiting_time_aversion/data/flow_paths_partitioned")
 
 if (dir.exists(pq_path_flow_paths)) {
   unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)
