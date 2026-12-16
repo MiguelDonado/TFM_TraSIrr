@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ5:** Analyzing how introducing heterogeneous memory decay
+**Heterogeneous memory:** Analyzing how introducing heterogeneous memory decay
   parameter values across agents affects the learning dynamics of the model?
 
 Convergence is measured via three R-gap variants computed by the `DUE_convergence`
@@ -25,10 +25,8 @@ On this research question only the aggregated R-gap will be considered.
 
 **The plots to answer this question will be:**
 
-## Learning dynamics in a disrupted network scenario
 1. R-gap evolution
-2. Flow on disrupted edge
-3. Path share evolution
+2. Path share evolution
 
 For more details, check the research questions document.
 
@@ -70,7 +68,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ5","figures")
+fig_dir <- here("r","heterogeneous_memory","figures")
 out <- list(
   plot1   = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),   width = 12, height = 6),
   plot3   = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),       width = 12, height = 6),
@@ -86,7 +84,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ5", files = c(
+data <- load_rq_data("heterogeneous_memory", files = c(
   "bm_rgap",
   "dua_rgap",
   "od_routes",
@@ -283,7 +281,7 @@ second_representative_OD <- OD_info |>
 # Efficiently dealing with large dataframes
 
 # 1. Partition parquet file
-pq_path_flow_paths <- here("r/RQ5/data/flow_paths_partitioned")
+pq_path_flow_paths <- here("r/heterogeneous_memory/data/flow_paths_partitioned")
 
 if (dir.exists(pq_path_flow_paths)) {
   unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)

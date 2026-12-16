@@ -37,7 +37,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ6 | RQ11 | Risk aversion (travel-time variability) |
 | RQ7 | RQ12 | Waiting-time aversion |
 | RQ8 | RQ13 | Nonlinear response |
-| – | RQ5 | Heterogeneous memory |
+| – | `heterogeneous_memory` | Heterogeneous memory |
 | – | RQ10 | Learning process of one agent |
 
 ---

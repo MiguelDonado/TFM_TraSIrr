@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ5 (heterogeneous memory).
-# Used by: python scripts/run_analysis.py RQ5
-source: RQ5
+# Data pulled from MLflow for heterogeneous_memory (memory level differs across agents).
+# Used by: python scripts/run_analysis.py heterogeneous_memory
+source: heterogeneous_memory
 params: [seed, n_agents, warm_up, memory_mean, heterogeneous_memory]
 artifacts:
   bm_rgap:    DUE/BM/R-gap/rgap.parquet
