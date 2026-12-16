@@ -21,7 +21,7 @@ editor_options:
 particular plot)
 3. Average of the percentage of converged OD pairs per seed (below 5%). Permutation test
 
-Grouping variables: Congestion regime
+**Grouping variables**: Congestion regime
 
 ```{r}
 #| label: setup
@@ -49,8 +49,8 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
-# Load shared quantitative metrics
-source(file = here("r","shared","metrics.R"))
+# Load convergence metrics (did it converge to DUE?)
+source(file = here("r","shared","metrics","convergence.R"))
 
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
@@ -65,7 +65,10 @@ source(file = here("r","shared","congestion_regime.R"))
 fig_dir <- here("r","rational","figures")
 out <- list(
   table1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
-  table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.txt"))
+  table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.txt")),
+  # Same tables in LaTeX, included by analysis_report/sections/rational.tex
+  latex_table1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex")),
+  latex_table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.tex"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -83,27 +86,71 @@ data <- load_rq_data("rational")
 ```{r}
 #| label: quant1_pct_converged_seeds
 
+# Each run_id is one simulation, with its own seed and n_agents.
+# So grouping by run_id already separates seeds and congestion regimes.
+#
+# Grouping:
+#   Input:                        1 row per run_id x episode
+#   1. by run_id:                 keep the final episode  -> 1 row per run
+#   2. by congestion_regime:      % of runs that converge -> 1 row per regime
+#      (= n_agents)
+
 # Claim (plot 1): rational drivers converge towards DUE.
 # A seed converges if the R-gap of its final episode is <= 5%.
+data$bm_rgap
 pct_converged_seeds <- data$bm_rgap |>
   mutate(congestion_regime = make_congestion_regime(n_agents)) |>
-  pct_converged_runs(threshold = convergence_threshold, group_vars = "congestion_regime")
+  pct_converged_runs(group_vars = "congestion_regime")
 
 pct_converged_seeds
 write.table(pct_converged_seeds, file = out$table1$path)
+
+# LaTeX version
+pct_converged_seeds |>
+  select(
+    "Congestion regime"         = congestion_regime,
+    "Seeds"                     = n_runs,
+    "Converged"                 = n_converged,
+    "$P_{\\text{seeds}}$ (\\%)" = pct_converged,
+    "Min R-gap (\\%)"           = min_rgap,
+    "Max R-gap (\\%)"           = max_rgap
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE) |>
+  writeLines(out$latex_table1$path)
 ```
 
 ```{r}
 #| label: quant3_mean_pct_converged_ods
 
+# Each run_id is one simulation, with its own seed and n_agents.
+# So grouping by run_id already separates seeds and congestion regimes.
+#
+# Grouping:
+#   Input:                        1 row per run_id x episode x OD pair
+#   1. by run_id:                 keep the final episode      -> 1 row per run x OD pair
+#   2. by run_id:                 % of OD pairs that converge -> 1 row per run
+#   3. by congestion_regime:      mean of that % over runs    -> 1 row per regime
+#      (= n_agents)
+
 # Claim (plot 3): all OD pairs achieve good R-gap values (a good aggregate
 # R-gap is not just positive and negative OD pairs cancelling out).
 # Per seed: % of its OD pairs with final-episode R-gap <= threshold;
 # then averaged across seeds.
+data$bm_rgap_by_od
 pct_converged_ods_seeds <- data$bm_rgap_by_od |>
   mutate(congestion_regime = make_congestion_regime(n_agents)) |>
-  mean_pct_converged_ods(threshold = convergence_threshold, group_vars = "congestion_regime")
+  mean_pct_converged_ods(group_vars = "congestion_regime")
 
 pct_converged_ods_seeds
 write.table(pct_converged_ods_seeds, file = out$table2$path)
+
+# LaTeX version
+pct_converged_ods_seeds |>
+  select(
+    "Congestion regime"      = congestion_regime,
+    "Seeds"                  = n_runs,
+    "$P_{\\text{OD}}$ (\\%)" = mean_pct_converged_ods
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE) |>
+  writeLines(out$latex_table2$path)
 ```
