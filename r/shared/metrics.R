@@ -202,3 +202,145 @@ n_eff_routes <- function(shares) {
 normalize_n_eff <- function(n_eff, n_alternatives) {
   (n_eff - 1) / (n_alternatives - 1)
 }
+
+# GEH statistic, per link: compares a model flow with a reference flow, both
+# in vehicles per hour. Standard criterion in traffic modelling: GEH < 5 is a
+# good match on that link, and a model fits well if at least 85% of links have
+# GEH < 5. It is scale-aware: it allows larger relative differences on
+# low-flow links than on busy ones.
+# GEH = sqrt(2 * (model - reference)^2 / (model + reference))
+#
+# model, reference: flows per link (vectors, aligned link by link).
+#                   A link with both flows 0 gives NaN (0/0): drop those links
+#                   before (they are unused by both, so they say nothing about the fit).
+#
+# Example (per link, BM vs duaIterate as reference):
+#   edge_flows_table |>
+#     filter(flow_BM > 0 | flow_DUE > 0) |>
+#     mutate(geh = geh(flow_BM, flow_DUE))
+geh <- function(model, reference) {
+  sqrt(2 * (model - reference)^2 / (model + reference))
+}
+
+# GEH thresholds: a link matches well if GEH < geh_threshold; a run fits well
+# if at least geh_pct_links_threshold % of its links match well.
+geh_threshold           <- 5
+geh_pct_links_threshold <- 85
+
+# Winning margin of one run: % of OD pairs where BM is more dispersed minus
+# % where duaIterate is. Swapping the algorithms only flips its sign.
+#
+# delta: one value per OD pair, n_eff_BM - n_eff_DUE
+#
+# Example (per run):
+#   dispersion_ods |> summarise(winning_margin = winning_margin_statistic(delta), .by = run_id)
+winning_margin_statistic <- function(delta) {
+  pct_bm_wins <- 100 * mean(delta > 0)
+  pct_duaIterate_wins <- 100 * mean(delta < 0)
+  margins <- pct_bm_wins - pct_duaIterate_wins
+}
+
+# Descriptive results, averaged over the runs of each group:
+# - mean_pct_bm_wins:  % of OD pairs where BM is more dispersed (delta > 0)
+# - mean_median_delta: how much more dispersed BM is in a typical OD pair, in
+#   effective routes (the median, so a few ODs with big differences don't dominate)
+#
+# deltas:     columns run_id, delta (one row per run and OD pair)
+# group_vars: columns to report the averages by, e.g. "memory_level_BM".
+#             This variable is a character vector of column names
+#
+# Example:
+#   mean_pct_bm_wins(deltas, group_vars = "memory_level_BM")
+mean_pct_bm_wins <- function(deltas, group_vars = character()) {
+  deltas |>
+    # Per run: % of its OD pairs where BM is more dispersed, and median delta
+    summarise(
+      pct_bm_wins  = 100 * mean(delta > 0),
+      median_delta = median(delta),
+      .by = all_of(c(group_vars, "run_id"))
+    ) |>
+    # Per group: mean over runs
+    summarise(
+      mean_pct_bm_wins  = mean(pct_bm_wins),
+      mean_median_delta = mean(median_delta),
+      .by = all_of(group_vars)
+    ) |>
+    # Sorts the results by the grouping columns
+    arrange(pick(all_of(group_vars)))
+}
+
+# Paired permutation test on the winning margins (one value per seed).
+#
+# Statistic for the permutation distribution: mean of the margins over seeds. 
+# If the algorithm had no effect (H0),
+# the BM and duaIterate labels could be swapped within any seed, and swapping them
+# flips the sign of that seed's margin. So we randomly flip the signs, recompute
+# the mean, and repeat n_perm times. This gives the means we would see by chance.
+#
+# p-value (one-sided, BM is more dispersed): share of permuted means at least as
+# high as the observed one. The +1 counts the observed arrangement itself, so p
+# is never exactly 0.
+#
+# margins:  one winning margin per seed
+# n_perm:   number of random flips
+# rng_seed: seed for the flips, so the p-value is the same on every render
+margin_permutation_test <- function(margins, n_perm = 10000, rng_seed = 123) {
+  # 1. Observed statistic
+  observed <- mean(margins)
+
+  # 2. Statistics under "no effect": flip signs at random, recompute, repeat
+  set.seed(rng_seed)
+  permuted <- numeric(n_perm)   # empty vector to store the permuted means
+  for (i in 1:n_perm) {
+    # One random sign per seed: +1 keeps the labels, -1 swaps them
+    signs <- sample(c(1, -1), size = length(margins), replace = TRUE)
+    permuted[i] <- mean(margins * signs)
+  }
+
+  # 3. p-value: share of permuted means at least as high as the observed one
+  #    (1e-9: so equal means are not missed because of decimal rounding)
+  n_as_extreme <- sum(permuted >= observed - 1e-9)
+  (n_as_extreme + 1) / (n_perm + 1)
+}
+
+# Route flow stability of each run: how much route shares fluctuate around
+# their own mean over the final episodes (0 = flows do not change at all).
+# E.g. 0.02 -> a used route's share of its OD demand typically deviates from
+# its mean share by about 2 percentage points.
+#
+# flow_paths: columns run_id, origin, destination, path, episode, count
+# n_episodes: size of the final window (last episodes of each run)
+# min_share:  only routes with a mean share above this count as used. Unused
+#             routes have SD ~0 and would dilute the average
+#
+# Returns one row per run: run_id, route_share_sd
+route_share_sd_runs <- function(flow_paths, n_episodes = 20, min_share = 0.01) {
+  flow_paths |>
+    # Keep the final window of each run
+    filter(episode > max(episode) - n_episodes, .by = run_id) |>
+    # Flow per route and episode (summed over departure time intervals)
+    summarise(
+      flow = sum(count),
+      .by = c(run_id, origin, destination, path, episode)
+    ) |>
+    # 1. Share of each route in its OD demand
+    mutate(demand = sum(flow), .by = c(run_id, origin, destination, episode)) |>
+    mutate(share = flow / demand) |>
+    # Episodes where a route carries no flow have no row: add them with share 0,
+    # otherwise the SD would ignore them
+    group_by(run_id, origin, destination, demand) |>
+    complete(path, episode, fill = list(share = 0)) |>
+    ungroup() |>
+    # 2. Per route: mean and SD of its share over the window
+    summarise(
+      mean_share = mean(share),
+      sd_share   = sd(share),
+      .by = c(run_id, origin, destination, demand, path)
+    ) |>
+    # 3. Keep only the used routes
+    filter(mean_share > min_share) |>
+    # 4. Per OD: mean SD over its used routes
+    summarise(sd_od = mean(sd_share), .by = c(run_id, origin, destination, demand)) |>
+    # 5. Per run: mean over ODs, weighted by demand
+    summarise(route_share_sd = weighted.mean(sd_od, w = demand), .by = run_id)
+}

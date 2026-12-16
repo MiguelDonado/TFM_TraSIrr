@@ -16,20 +16,12 @@ editor_options:
 (DUE) in a microscopic SUMO traffic simulation?
 
 Convergence is measured via three R-gap variants computed by the `DUE_convergence`
-package: aggregated R-gap (overall convergence level), refined R-gap by departure
-interval (temporal heterogeneity), and OD-specific R-gap (spatial heterogeneity).
-BM is compared against `duaIterate` — SUMO's built-in DUE solver — as a sanity-check
-baseline.
+package.
 
 **Qualitative analysis**
 1. Aggregate R-gap evolution (main convergence evidence).
 2. Heatmap R-gap by departure interval (all episodes)
 3. Worst-case (90th percentile) OD-specific R-gap by seed
-**Quantitative analysis**
-1. Percentage of converged seeds (below 5%). Permutation test
-2. Bayesian-change point model (optional, not very interested in this 
-particular plot)
-3. Average of the percentage of converged OD pairs per seed (below 5%). Permutation test
 
 For more details, check the research questions document and the 
 /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
@@ -80,9 +72,7 @@ out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),              width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_refined_rgap_heatmap.png"),        width = 12, height = 10),
   plot3 = list(path = file.path(fig_dir, "plot3_od_rgap_worstcase.png"),           width = 12, height = 6),
-  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6),
-  table1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
-  table2 = list(path = file.path(fig_dir, "quant3_mean_pct_converged_ods.txt"))
+  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6)
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -185,19 +175,6 @@ ggplot(
   )
 
 save_plot(out$plot1)
-```
-
-```{r}
-#| label: quant1_pct_converged_seeds
-
-# Claim (plot 1): rational drivers converge towards DUE.
-# A seed converges if the R-gap of its final episode is <= 5%.
-pct_converged_seeds <- data$bm_rgap |>
-  mutate(congestion_regime = make_congestion_regime(n_agents)) |>
-  pct_converged_runs(threshold = convergence_threshold, group_vars = "congestion_regime")
-
-pct_converged_seeds
-write.table(pct_converged_seeds, file = out$table1$path)
 ```
 
 ```{r}
@@ -333,36 +310,6 @@ ggplot(
 
 # save_plot(out$plot3)
 ```
-
-```{r}
-#| label: quant3_mean_pct_converged_ods
-
-# Claim (plot 3): all OD pairs achieve good R-gap values (a good aggregate
-# R-gap is not just positive and negative OD pairs cancelling out).
-# Per seed: % of its OD pairs with final-episode R-gap <= threshold;
-# then averaged across seeds.
-pct_converged_ods_seeds <- data$bm_rgap_by_od |>
-  mutate(congestion_regime = make_congestion_regime(n_agents)) |>
-  mean_pct_converged_ods(threshold = convergence_threshold, group_vars = "congestion_regime")
-
-pct_converged_ods_seeds
-write.table(pct_converged_ods_seeds, file = out$table2$path)
-```
-
-## Interpretation plot 3:
-
-- **Near free-flow**:
-Both algorithms achieve excellent OD-specific equilibrium quality.
-  - DuaIterate has slightly greater variability across seeds. 
-Hence the low aggregated R-gap is accompanied by good equilibirum quality for nearly all OD pairs.
-
-- **Moderate**:
-Both algorithms achieve great OD-specific equilibrium, though with slightly greater values than in the near free flow case. Both algorithms, show for 2 seeds a 90th percentile r-gap between 5-10%, they would still be consider pretty close to equilibrium. 
-
-- **High congestion**:
-Both algorithms exhibit substantially larger 90th-percentile R-gap values than under lower demand. BM consistently presents higher values, with 3 seeds with a 90th percentile r-gap value above 10%.
-
-This reflects that for higher congestions, despite achieving low aggregated r-gap values, some subset of OD pairs remain poorly equilibrated. 
 
 ```{r}
 #| label: data_plot4

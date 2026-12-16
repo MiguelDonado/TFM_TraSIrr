@@ -86,7 +86,7 @@
       5. Then we can show a boxplot in order to show over all seeds, and also the mean.
 
 ### Thesis Miguel Angel RQs
-#### RQ1
+#### RQ1 - Rational agents
 1. FIRST PLOT
    1. **Claim**: Rational drivers converge towards DUE. 
    2. **Quantitative metric**: 
@@ -121,25 +121,17 @@
           - Use a high number of seeds.
           - We do not care about negative values. Same reasoning we applied for the first plot. 
           - Negative values should not be very negative, relatively close to 0.
-## RQ2
+## RQ2 - Comparison BM vs duaIterate
 1. FIRST PLOT
-   1. **Claim**: Link-flows between both algorithms are similar.
+   1. **Claim**: GEH 
    2. **Quantitative metric**: For more details see written notes.
-      1. Permutation tests over relative L2 Errors (E). It answers directly if the difference is real or not. **Allows me to answer if the difference is real**
-      2. I could show a boxplot of relative L2 errors. One box for different seeds of RL VS DUE, and another box for different seeds of DUE vs DUE. I should sistematically see that box RL vs DUE takes higher E values than box DUE vs DUE. **Allows me to answer how large is the difference**.
+      1. Number of runs with >85% links with GEH < 5.
+      2. Median across runs of the % links with GEH < 5
 2. SECOND PLOT
    1. **Claim**: duaIterate concentrates more the traffic on fewer routes than BM. So BM generates more dispersed traffic distributions, and hence seems to be more realistic.
    2. **Quantitative metric**: 
-      1. Average of differences of Nº effective routes per OD pair per algorithm.
-         - Specifics:
-           - Even though OD pairs may have different possible routes, within same OD pair the BM and duaIterate face the same OD pair, so that variation cancels.
-           - duaIterate only knows routes that were the shortest at some iteration.
-           - The fact that both may contain different route sets, possibly with different routes and also with a different number of routes, I do not consider it to be a problem, cuz duaIterate is also allowed to use as many routes as Bush Mosteller, but it ended up using less routes cuz the inner workings of the algorithm.
-         - Steps:
-           1. Compute differences per OD pair: $\Delta_{od} = N_{\text{eff}}^{BM}(od) - N_{\text{eff}}^{DUE}(od)$
-           2. Compute average across differences
-      2. Paired permutation test (permutation test of those differences)
-## RQ3
+      1. See /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/permutation_test_traffic_dispersion.md
+## RQ3 - Memory level
 1. FIRST PLOT
    1. **Claim**: Regardless the memory level it converges towards DUE.
    2. **Quantitative metric**: 
@@ -151,6 +143,7 @@
 3. THIRD PLOT
    1. **Claim**: Lower memory leads to agents that are more responsive to surprising observations. For example, a poor travel-time observation on the most likely route can substantially reduce its choice probability and shift probability towards other routes. The greater responsiveness to recent observations at lower memory levels therefore results in more frequent changes in route choice and greater variability in route flows. In contrast, with higher memory levels, agents tend to stabilise their route choices earlier.
    2. **Quantitative metric**:
+      See https://chatgpt.com/c/6b21605d-531c-83ed-a916-08401215af82
       The final window may have whatever size I want. Lets say the final 20 episodes.
       $$\text{share}_r(t) = \frac{f_r(t)}{d_{od}}, \qquad \sigma_r = \text{SD}\big(\text{share}_r(t)\big) \text{ over the final window}$$
       - $\sigma_r$ = 0.05 means the route's share of its OD pair's traffic fluctuates by about **5 percentage points** from episode to episode.

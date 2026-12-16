@@ -1,3 +1,5 @@
+- Solucionar tema mismatch entre RQ number en la thesis y en codigo.
+- Pasar a latex las metricas
 1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
 2. API for R-gap.
 3. check the janux route generator from the polaco guys.
@@ -5,7 +7,7 @@
 
 5.  Check OD pairs and its nº routes
 6.  Shiny application (to explore experiments, I think thats a good option)
-7.  Run simulations in job computerUsu
+7.  Run simulations in job computer
 8.  Agentic AI for hyperparameter tuning (automate that process)
 
 ### Apply maths master

@@ -15,12 +15,9 @@ editor_options:
 **RQ8:** Quantitative comparison of link flows produced by Bush-Mosteller vs
 `duaIterate`, across memory levels.
 
-Split out of RQ7 (which stays a single-combination qualitative case study at
-the base-config default `memory_level=1`) so this sweep can vary
-`memory_level` and replicate across seeds without touching RQ7's qualitative
-artifacts — see `experiments/rq8/design.yaml`.
+Split out of RQ7 (qualitative analysis and only for `memory_level=1`.
 
-For more details, check the research questions document.
+Grouping variables: Memory_level
 
 ```{r}
 #| label: setup
@@ -51,6 +48,9 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
+# Load quantitative metrics (geh, GEH thresholds)
+source(file = here("r","shared","metrics.R"))
+
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -63,7 +63,10 @@ source(file = here("r","shared","congestion_regime.R"))
 
 fig_dir <- here("r","RQ8","figures")
 out <- list(
-  plot1 = list(path = file.path(fig_dir, "plot_rmse_vs_memory.png"), width = 12, height = 6)
+  quant1 = list(path = file.path(fig_dir, "quant1_geh_link_flows_runs.txt")),
+  quant2 = list(path = file.path(fig_dir, "quant1_geh_link_flows_median.txt")),
+  quant3 = list(path = file.path(fig_dir, "quant2_permutation_test.txt")),
+  quant4 = list(path = file.path(fig_dir, "quant2_pct_bm_wins.txt"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -84,133 +87,198 @@ data <- load_rq_data("RQ8", files = c(
 ```
 
 ```{r}
-#| label: representative_memory_levels
+#| label: link_flows_bm
 
-representative_memory_levels <- c("1.0", "0.5" ,"0.01")
-```
-
-```{r}
-#| label: Link_Flow_RMSE_bm
-
-# route_id is only unique within an OD pair (routes are numbered 0..k-1 per
-# OD), so origin/dest must be carried through the join alongside route_id -
-# joining on route_id alone pools flow across unrelated OD pairs that happen
-# to share the same route number. 
-# seed/memory_level identify the run the data came from
-bm_edges_routes <- data$od_routes_bm |>
-  distinct(seed, memory_level, origin, dest, route_id, edge)
+# route_id is only unique within an OD pair
+# run_id identifies the run the data came from (seed/memory_level kept as labels)
+bm_edges_routes <- data$od_routes_bm
 
 bm_flow_routes <- data$flows_bm |>
-  group_by(seed, memory_level) |>
-  filter(episode == max(episode)) |>
-  ungroup() |>
-  group_by(seed, memory_level, origin, destination, path) |>
-  summarise(flow = sum(count), .groups = "drop") |>
+  filter(episode == max(episode), .by = run_id) |>
+  summarise(flow = sum(count), .by = c(run_id, origin, destination, path)) |> # Sum across time intervals
   rename(dest = destination, route_id = path)
 
 bm_edges_flows <- bm_edges_routes |>
-  left_join(
-    bm_flow_routes,
-    by = c("seed", "memory_level", "origin", "dest", "route_id")
-  ) |>
+  left_join(bm_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
   mutate(flow = coalesce(flow, 0)) |>
-  group_by(seed, memory_level, edge) |>
-  summarise(flow = sum(flow), .groups = "drop")
+  summarise(
+    # Keep seed and memory_level
+    seed         = first(seed),
+    memory_level = first(memory_level),
+    flow         = sum(flow),
+    .by = c(run_id, edge)    # Knowing flows on routes -> we know flow on edges
+  )
 ```
 
 ```{r}
-#| label: Link_Flow_RMSE_dua
+#| label: link_flows_dua
 
-# duaIterate doesn't depend on BM's memory_level (only on seed), so every
-# memory_level within a seed logged an identical copy of the DUA routes/
-# flows. distinct()/group_by() below drop the memory_level column before
-# aggregating, collapsing those duplicates into one DUA reference per seed.
-dua_edges_routes <- data$od_routes_dua |>
-  distinct(seed, origin, dest, route_id, edge)
+# run_id identifies the simulation run, and each run has both BM and duaIterate
+dua_edges_routes <- data$od_routes_dua
 
+# Flow per route (summed over departure time intervals)
+# We just need the run_id to identify, we dont need the seed and memory level
 dua_flow_routes <- data$flows_dua |>
-  distinct(seed, origin, destination, path, count) |>
-  group_by(seed, origin, destination, path) |>
-  summarise(flow = sum(count), .groups = "drop") |>
+  summarise(flow = sum(count), .by = c(run_id, origin, destination, path)) |>  # Sum across time intervals
   rename(dest = destination, route_id = path)
 
 dua_edges_flows <- dua_edges_routes |>
-  left_join(dua_flow_routes, by = c("seed", "origin", "dest", "route_id")) |>
+  left_join(dua_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
   mutate(flow = coalesce(flow, 0)) |>
-  group_by(seed, edge) |>
-  summarise(flow = sum(flow), .groups = "drop")
+  summarise(flow = sum(flow), .by = c(run_id, edge))
 ```
 
 ```{r}
-#| label: Link_Flow_RMSE_computation
+#| label: link_flows_table
 
-# dua_edges_flows has no memory_level column, so each seed's single DUA row
-# per edge is broadcast against every memory_level's BM row for that same
-# (seed, edge) — the correct shared reference for the whole sweep.
+# Each run's BM flows are compared with the same run's duaIterate flows
 edge_flows_table <- full_join(
   bm_edges_flows,
   dua_edges_flows,
-  by = c("seed", "edge"),
+  by = c("run_id", "edge"),
   suffix = c("_BM", "_DUE")
 ) |>
   mutate(
     flow_BM = coalesce(flow_BM, 0),
     flow_DUE = coalesce(flow_DUE, 0)
   )
+```
 
-link_flow_rmse_df <- edge_flows_table |>
-  mutate(squared_diff = (flow_BM - flow_DUE) ** 2) |>
-  group_by(seed, memory_level) |>
+```{r}
+#| label: link_flow_geh_runs
+
+# One row per run (seed x memory_level): % of links whose BM flow matches
+# duaIterate's (GEH < 5), and whether the run is a good fit (>= 85% of links).
+link_flow_geh_runs <- edge_flows_table |>
+  # Edges used by neither algorithm: GEH is 0/0, and they say nothing about the fit
+  filter(flow_BM > 0 | flow_DUE > 0) |>
+  # Compute geh for each link and run
+  mutate(geh = geh(flow_BM, flow_DUE)) |>
   summarise(
-    M = n_distinct(edge),
-    sum_squared_diff = sum(squared_diff),
-    sum_flow_DUE = sum(flow_DUE),
-    .groups = "drop"
+    # Keep seed and memory_level
+    seed                  = first(seed),
+    memory_level          = first(memory_level),
+    n_links               = n(),
+    pct_links_geh_below_5 = 100 * mean(geh < geh_threshold),
+    good_fit              = pct_links_geh_below_5 >= geh_pct_links_threshold,
+    .by = run_id
   ) |>
-  mutate(
-    numerator = sqrt(sum_squared_diff / M),
-    denominator = sum_flow_DUE / M,
-    link_flow_rmse = numerator / denominator
-  ) |> 
-  mutate(
-    memory_level_fct = factor(memory_level, levels = representative_memory_levels) 
-  ) |> 
-  mutate(memory_level_fct = fct_rev(memory_level_fct)) |> 
-  select(c(seed, link_flow_rmse, memory_level_fct))
+  arrange(desc(memory_level), seed)
+
+write.table(link_flow_geh_runs, file = out$quant1$path)
 ```
 
 ```{r}
-#| label: Link_Flow_RMSE_summary
+#| label: link_flow_geh_median
 
-link_flow_rmse_summary <- link_flow_rmse_df |>
-  group_by(memory_level_fct) |>
-  summarise(mean_rmse = mean(link_flow_rmse), .groups = "drop")
-```
-
-```{r}
-#| label: plot_rmse_vs_memory
-
-ggplot(
-  data = link_flow_rmse_summary,
-  mapping = aes(x = memory_level_fct, y = median_rmse)
-) +
-  geom_point() +
-  geom_line(linewidth = 1.4) +
-  geom_line(
-    data = link_flow_rmse_df,
-    mapping = aes(x = memory_level_fct, y = link_flow_rmse, group = seed),
-    linewidth = 0.45,
-    alpha = 0.6,
-    colour = "grey40"
-  ) +
-  labs(
-    title = "Sensitivity of link-flow RMSE to memory level",
-    subtitle = "Per-seed link-flow NRMSE against duaIterate (thin lines) \nand their median (thick line)",
-    x = "Memory level",
-    y = "Link-flow RMSE (normalized)"
+# Per memory level: median, across seeds, of the % of links with GEH < 5
+link_flow_geh_median <- link_flow_geh_runs |>
+  summarise(
+    n_runs                       = n(),
+    n_good_fit                   = sum(good_fit),
+    median_pct_links_geh_below_5 = median(pct_links_geh_below_5),
+    .by = memory_level
   )
-  
 
-save_plot(out$plot1)
+write.table(link_flow_geh_median, file = out$quant2$path)
+```
 
+```{r}
+#| label: compute_deltas
+
+# deltas: nºeff routes BM - nºeff routes dua (for one OD pair)
+# The goal of this chunk is to compute the deltas that are used in the permutation 
+# test "margin_permutation_test".
+
+# 1. Function to compute the effective number of routes per run and OD pair, 
+#    at the final episod given the flows on od,t,p
+# 2. Apply function to BM 
+# 3. Apply function to duaIterate
+# 4. Take difference between 2) and 3)
+
+
+###############
+# 1. Create function n_eff_per_od
+###############
+# Returns: Effective number of routes per run and OD pair, at the final episode
+# Columns of flows df: origin | destination | time_interval | path | episode | count | run_id | seed | memory_level
+n_eff_per_od <- function(flows) {
+  flows |>
+    # filter last episode
+    filter(episode == max(episode), .by = run_id) |>
+    # Flow per route of each OD (summed over time intervals)
+    summarise(
+      # Keep seed and memory_level
+      seed         = first(seed),
+      memory_level = first(memory_level),
+      flow         = sum(count),
+      .by = c(run_id, origin, destination, path)
+    ) |>
+    # Effective number of routes of the OD's flow shares
+    summarise(
+      # Keep seed and memory_level
+      seed         = first(seed),
+      memory_level = first(memory_level),
+      n_eff        = round(n_eff_routes(flow / sum(flow)),3),
+      .by = c(run_id, origin, destination)
+    )
+}
+
+###############
+# 2. Apply function to BM 
+###############
+bm_n_eff_per_od <- n_eff_per_od(data$flows_bm)
+
+###############
+# 3. Apply function to duaIterate
+###############
+dua_n_eff_per_od <- n_eff_per_od(data$flows_dua)
+
+###############
+# 4. Take difference between 2) and 3)
+###############
+deltas <- inner_join(
+  bm_n_eff_per_od,
+  dua_n_eff_per_od,
+  by = c("run_id", "origin", "destination"),
+  suffix = c("_BM", "_dua")
+) |>
+  select(-c(seed_dua, memory_level_dua)) |> 
+  mutate(delta = n_eff_BM - n_eff_dua)
+```
+
+```{r}
+#| label: permutation_test
+
+# deltas → margins → test
+
+# 1. One margin per run
+margins <- deltas |>
+  summarise(
+    memory_level_BM = first(memory_level_BM),
+    margin = winning_margin_statistic(delta),
+    .by = run_id
+  )
+
+# 2. Permutation test, one per memory level
+# margins: is the df
+# margin: col name
+permutation_test <- margins |>
+  summarise(
+    mean_margin = mean(margin),
+    p_value     = margin_permutation_test(margin),
+    .by = memory_level_BM
+  )
+
+write.table(permutation_test, file = out$quant3$path)
+```
+
+```{r}
+#| label: descriptive_result
+
+# run: % of OD pairs where BM is more dispersed
+# mean over runs (to report in the text)
+pct_bm_wins <- mean_pct_bm_wins(deltas, group_vars = "memory_level_BM")
+
+write.table(pct_bm_wins, file = out$quant4$path)
 ```
