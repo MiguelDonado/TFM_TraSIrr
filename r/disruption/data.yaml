@@ -1,6 +1,6 @@
-# Data pulled from MLflow for RQ4 (network degradation / disruption).
-# Used by: python scripts/run_analysis.py RQ4
-source: RQ4
+# Data pulled from MLflow for disruption (temporary network degradation).
+# Used by: python scripts/run_analysis.py disruption
+source: disruption
 params: [seed, n_agents, network_degraded, degradation_start_episode, degradation_end_episode, warm_up, memory_level]
 artifacts:
   bm_rgap:     DUE/BM/R-gap/rgap.parquet

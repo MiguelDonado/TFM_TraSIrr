@@ -12,7 +12,7 @@ editor_options:
   chunk_output_type: console
 ---
 
-**RQ4:** Analyze whether the BM model is capable of
+**Disruption:** Analyze whether the BM model is capable of
   readapting and recovering the initial equilibrium traffic state after
   a temporary degradation of link capacity
 
@@ -70,7 +70,7 @@ source(file = here("r","shared","congestion_regime.R"))
 ```{r}
 #| label: output_paths
 
-fig_dir <- here("r","RQ4","figures")
+fig_dir <- here("r","disruption","figures")
 out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),                 width = 12, height = 10),
   plot2 = list(path = file.path(fig_dir, "plot2_flow_disrupted_edges_evolution.png"), width = 12, height = 6)
@@ -85,7 +85,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("RQ4", files = c(
+data <- load_rq_data("disruption", files = c(
   "bm_rgap",
   "dua_rgap",
   "bm_edgedata",
@@ -267,7 +267,7 @@ degraded_edges <- degraded_edges[c(3,4)]
 # Efficiently dealing with large dataframes
 
 # 1. Partition parquet file
-pq_path_edgedata <- here("r/RQ4/data/edgedata_partitioned")
+pq_path_edgedata <- here("r/disruption/data/edgedata_partitioned")
 
 # Make sure folder is empty before writing, so we have a clean slate,
 # and dont gets mixed with previous stuff

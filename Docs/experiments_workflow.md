@@ -32,7 +32,7 @@ the thesis. `Docs/Research/Analysis/analysis.md` uses the thesis numbers.
 | RQ1 | `rational` | Convergence of BM towards DUE |
 | RQ2 | RQ7, RQ8 | BM vs duaIterate (RQ7: paths, RQ8: link flows and route dispersion) |
 | RQ3 | `memory_level` | Memory level |
-| RQ4 | RQ4 | Disruption and recovery |
+| RQ4 | `disruption` | Disruption and recovery |
 | RQ5 | `learning_rate` | Learning rate |
 | RQ6 | RQ11 | Risk aversion (travel-time variability) |
 | RQ7 | RQ12 | Waiting-time aversion |
