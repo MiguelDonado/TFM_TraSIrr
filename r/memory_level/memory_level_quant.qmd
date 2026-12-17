@@ -1,0 +1,124 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Memory level:** Analyze whether reducing the memory level of agents
+  prevents the BM model from converging towards a DUE state.
+
+Convergence to DUE is measured with the aggregated R-gap, computed by the
+`DUE_convergence` package.
+
+**Quantitative analysis**
+
+1. Percentage of converged seeds (below 5%).
+2. Memory level vs route flow stability.
+
+**Data**: One run (`run_id`) = one simulation = one seed x memory level x congestion regime.
+
+**Grouping variables**: Congestion regime and memory level
+
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+
+# Load convergence metrics (did it converge to DUE?)
+source(file = here("r","shared","metrics","convergence.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","memory_level","figures")
+out <- list(
+  quant1       = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  # Same table in LaTeX, to include in the analysis report
+  latex_quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("memory_level")
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 1): BM converges towards DUE at every memory level.
+# A seed converges if the R-gap of its final episode is <= 5%.
+# Uses all seeds and all tested memory levels (not only the ones shown in plot 1).
+#
+# Grouping:
+#   Input (bm_rgap):                         1 row per run_id x episode
+#   1. by run_id:                            keep the final episode
+#                                            -> 1 row per run_id
+#   2. by congestion_regime and memory_level: % of seeds that converge
+#                                            -> 1 row per regime x memory level
+data$bm_rgap
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("congestion_regime", "memory_level")
+  )
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
+
+# LaTeX version
+# linesep = "": otherwise kable adds extra space every 5 rows
+pct_converged_seeds |>
+  select(
+    "Congestion regime"         = congestion_regime,
+    "Memory level"              = memory_level,
+    "Seeds"                     = n_runs,
+    "Converged"                 = n_converged,
+    "$P_{\\text{seeds}}$ (\\%)" = pct_converged,
+    "Min R-gap (\\%)"           = min_rgap,
+    "Max R-gap (\\%)"           = max_rgap
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant1$path)
+```
+
+```{r}
+
+```
+

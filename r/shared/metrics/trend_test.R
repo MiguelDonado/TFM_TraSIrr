@@ -10,6 +10,18 @@
 # harder and give higher R-gaps at every LR. If you pool all runs,
 # that seed-to-seed noise can hide the LR effect.
 # If you compare LRs within each seed, it cancels out
+#
+# Example (2 seeds, 2 learning rates):
+#   seed  LR   rgap
+#   1     0.3     1
+#   1     0.6     2
+#   6     0.3    20
+#   6     0.6    40
+# Within each seed: higher LR -> higher R-gap, so rho = 1 in both seeds.
+# Pooling the 4 runs: rho = 0.45. Seed 6 with LR 0.3 (20) has a higher R-gap than
+# seed 1 with LR 0.6 (2), which looks like "lower LR -> higher R-gap". But that is
+# because seed 6 is harder, not because of the LR.
+#
 # +1: the value always increases when the parameter increases, 0: no relation,
 # -1: the value always decreases.
 #

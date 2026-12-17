@@ -173,6 +173,80 @@ the same spread:
     used, so it counts as much less than a full route.
 \end{itemize}
 
+\subsection{Route spread}
+\label{sec:route-spread}
+% Code: normalize_n_eff() in r/shared/metrics/route_dispersion.R
+%       route_spread_runs in r/learning_rate/learning_rate_quant.qmd
+
+The effective number of routes of OD pairs with a different number of routes cannot be
+compared directly: $N_{\text{eff}} = 2$ is the maximum spread for an OD pair with 2 routes,
+but not for one with 5. The route spread solves this in two steps:
+\begin{enumerate}
+  \item \textbf{Per OD pair}: normalize the effective number of routes by the number of
+    available routes $K_w$ of the OD pair $w$:
+    \begin{equation}
+      \widehat{N}_{\text{eff},w} = \frac{N_{\text{eff},w} - 1}{K_w - 1}
+      \label{eq:norm-n-eff}
+    \end{equation}
+    It goes from 0 (all vehicles on one route) to 1 (spread evenly over all $K_w$
+    routes). OD pairs with a single route or a single trip are left out.
+  \item \textbf{Per run}: average over its OD pairs, to get one value per run:
+    \begin{equation}
+      \text{RS} = \frac{1}{|W|} \sum_{w \in W} \widehat{N}_{\text{eff},w}
+      \label{eq:route-spread}
+    \end{equation}
+    where $W$ is the set of OD pairs of the run that were kept. All OD pairs have the
+    same weight.
+\end{enumerate}
+
+\textbf{Why the $-1$?} $N_{\text{eff},w}$ always lies between 1 (all vehicles on one
+route) and $K_w$ (spread evenly), so Equation~\ref{eq:norm-n-eff} rescales that range to
+$[0, 1]$:
+\begin{itemize}
+  \item \textbf{Numerator}: subtracting 1 sets the bottom to 0. All vehicles on one route
+    give $1 - 1 = 0$.
+  \item \textbf{Denominator}: sets the top to 1. Spread evenly gives
+    $(K_w - 1)/(K_w - 1) = 1$.
+\end{itemize}
+Dividing by $K_w$ alone would not work: all vehicles on one route would give $1/K_w$
+(0.5 with 2 routes, 0.2 with 5), so two OD pairs that are equally concentrated would get
+different values.
+
+\subsection{Commitment time}
+\label{sec:commitment-time}
+% Code: final_routes, commitment_agents, commitment_runs in
+%       r/learning_rate/learning_rate_quant.qmd
+
+This metric measures how many episodes the agents need to settle on one route. The
+\textbf{final route} of an agent is the route with the highest probability in the final
+episode $t_{\text{end}}$ of the run, and $p_{a,t}$ is the probability that agent $a$ gives
+to its final route in episode $t$. It is computed in two steps:
+\begin{enumerate}
+  \item \textbf{Per agent}: the commitment episode is the first episode from which the
+    agent gives a probability of at least 0.9 to its final route, and keeps it for the
+    rest of the run. In other words, it is the last episode in which the probability of
+    its final route was below 0.9, plus one:
+    \begin{equation}
+      c_a =
+      \begin{cases}
+        1 + \max\{t : p_{a,t} < 0.9\} & \text{if } p_{a,t_{\text{end}}} \ge 0.9 \\
+        t_{\text{end}} & \text{otherwise}
+      \end{cases}
+      \label{eq:commitment-agent}
+    \end{equation}
+    Agents still below 0.9 in the final episode never commit, and get the final episode
+    $t_{\text{end}}$. Agents with a single route are left out: their probability is 1 from
+    the first episode, so they have no route choice to commit to.
+  \item \textbf{Per run}: take the median over its agents $A$, to get one value per run:
+    \begin{equation}
+      \text{CT} = \operatorname*{median}_{a \in A} c_a
+      \label{eq:commitment-time}
+    \end{equation}
+\end{enumerate}
+\textbf{How to read it.} It is in episodes: a lower commitment time means the agents stop
+exploring and settle on a route sooner. Agents that never commit get $t_{\text{end}}$, but
+they would commit later (or never).
+
 \subsection{Delta and winning margin}
 \label{sec:margin}
 % Code: compute_deltas in r/spatial_comparison_quantitative/path.qmd (step 1)
@@ -281,3 +355,218 @@ that distribution.
 
 \textbf{How to read it.} A small p-value (below 0.05) means that such a high margin would
 rarely appear by chance, so BM does spread the traffic more.
+
+\subsection{Spearman correlation}
+\label{sec:spearman}
+% Code: spearman_per_seed() in r/shared/metrics/trend_test.R
+
+The Spearman correlation $\rho$ is a statistical measure of the strength and direction
+of the association between two variables. For example, it can be used to check whether an output variable
+(e.g.\ the final R-gap) rises or falls with an explanatory variable (e.g.\ the learning rate).
+
+\textbf{How to read it.} It takes values between $-1$ and $1$:
+\begin{itemize}
+  \item $\rho = 1$: the output variable always increases when the explanatory variable
+    increases.
+  \item $\rho = 0$: there is no monotonic relation between them.
+  \item $\rho = -1$: the output variable always decreases when the explanatory variable
+    increases.
+\end{itemize}
+The closer to $\pm 1$, the stronger the association.
+
+\textbf{Formula without ties.} Let $x_1, \dots, x_n$ be the values of the explanatory
+variable and $y_1, \dots, y_n$ those of the output variable. Each value of the explanatory 
+and output variable is replaced by its rank, i.e.\ its
+position when sorted from lowest to highest. Let $d_i$ be the difference between the
+rank of $x_i$ and the rank of $y_i$. If no two values are equal (no ties):
+\begin{equation}
+  \rho = 1 - \frac{6 \sum_{i=1}^{n} d_i^2}{n\,(n^2 - 1)}
+  \label{eq:spearman-no-ties}
+\end{equation}
+If both variables are sorted in the same order, all $d_i = 0$ and $\rho = 1$.
+
+\textbf{Formula with ties.} When there are ties, Equation~\ref{eq:spearman-no-ties} is no
+longer exact. In general, the Spearman correlation is the Pearson correlation computed
+on the ranks instead of on the values. Let $r_i$ and $s_i$ be the ranks of $x_i$ and
+$y_i$, and $\bar{r}$ and $\bar{s}$ their means:
+\begin{equation}
+  \rho = \frac{\sum_{i=1}^{n} (r_i - \bar{r})(s_i - \bar{s})}
+              {\sqrt{\sum_{i=1}^{n} (r_i - \bar{r})^2}\,
+               \sqrt{\sum_{i=1}^{n} (s_i - \bar{s})^2}}
+  \label{eq:spearman}
+\end{equation}
+Without ties, it gives the same value as Equation~\ref{eq:spearman-no-ties}.
+
+\textbf{The Pearson correlation.} Equation~\ref{eq:spearman} is the Pearson correlation
+formula, applied to the ranks:
+\begin{itemize}
+  \item \textbf{Numerator} (covariance): for each observation, it multiplies how far
+    each variable is from its mean. The product is positive when both are above their
+    mean, or both below, and negative when one is above and the other below. If the
+    sum is positive, the two variables tend to move together; if negative, in opposite
+    directions.
+  \item \textbf{Denominator} (product of the standard deviations): it rescales the
+    covariance so that the correlation lies between $-1$ and $1$, whatever the units of
+    the variables.
+\end{itemize}
+
+\textbf{Example without ties.} One seed, three learning rates. The R-gap rises with the
+learning rate, but not linearly:
+\begin{center}
+  \begin{tabular}{cccccc}
+    \toprule
+    Learning rate & R-gap (\%) & Rank LR ($r_i$) & Rank R-gap ($s_i$) & $d_i$ & $d_i^2$ \\
+    \midrule
+    0.3 & 1.2 & 1 & 1 & 0 & 0 \\
+    0.6 & 2.0 & 2 & 2 & 0 & 0 \\
+    0.9 & 4.5 & 3 & 3 & 0 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+\[
+  \rho = 1 - \frac{6 \cdot 0}{3\,(3^2 - 1)} = 1
+\]
+A higher learning rate always gives a higher R-gap, and the Spearman correlation
+captures it with $\rho = 1$. 
+
+\textbf{Example with ties.} One seed, four learning rates, and the R-gap of each run.
+Two runs end with the same R-gap (2.0\%), so they are tied.
+The learning rates have no ties, so their ranks are simply $1, 2, 3, 4$. The R-gaps
+do have a tie, so their ranks need more care, and are assigned in two steps:
+\begin{enumerate}
+  \item \textbf{Initial ranks}: sort the values and number them $1, 2, \dots, n$. Tied
+    values still get consecutive ranks (2 and 3).
+  \item \textbf{Final ranks}: the tied values all get the average of their initial ranks:
+    $(2 + 3)/2 = 2.5$.
+\end{enumerate}
+\begin{center}
+  \begin{tabular}{ccccc}
+    \toprule
+    Learning rate & R-gap (\%) & Rank LR ($r_i$) & Initial rank & Final rank ($s_i$) \\
+    \midrule
+    0.3 & 1.2 & 1 & 1 & 1   \\
+    0.5 & 2.0 & 2 & 2 & 2.5 \\
+    0.7 & 2.0 & 3 & 3 & 2.5 \\
+    0.9 & 4.5 & 4 & 4 & 4   \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+Equation~\ref{eq:spearman} is then applied to the final ranks: when there are ties, $s_i$
+is the final rank column, not the initial one. Their means are
+$\bar{r} = (1 + 2 + 3 + 4)/4 = 2.5$ and $\bar{s} = (1 + 2.5 + 2.5 + 4)/4 = 2.5$:
+\begin{itemize}
+  \item $r_i - \bar{r}$: $-1.5,\ -0.5,\ 0.5,\ 1.5$
+  \item $s_i - \bar{s}$: $-1.5,\ 0,\ 0,\ 1.5$
+\end{itemize}
+\[
+  \rho = \frac{(-1.5)(-1.5) + (-0.5)(0) + (0.5)(0) + (1.5)(1.5)}
+              {\sqrt{1.5^2 + 0.5^2 + 0.5^2 + 1.5^2}\,\sqrt{1.5^2 + 0^2 + 0^2 + 1.5^2}}
+       = \frac{4.5}{\sqrt{5}\,\sqrt{4.5}} = 0.95
+\]
+The R-gap rises with the learning rate, but not strictly (0.5 and 0.7 tie), so $\rho$ is
+close to, but not exactly, $1$.
+
+\textbf{Spearman vs.\ Pearson.} The Spearman correlation was preferred because:
+\begin{itemize}
+  \item \textbf{Monotonic, not only linear}: since it uses ranks, it detects any
+    relation where the output variable always rises (or always falls) with the
+    explanatory variable. The
+    Pearson correlation assumes a linear relation.
+  \item \textbf{Less sensitive to outliers}: an extreme value only moves to the first or
+    last rank, however extreme it is. With the Pearson correlation, a single outlier can
+    change the correlation a lot.
+\end{itemize}
+
+\textbf{Controlling the other variables.} The Spearman correlation only measures an
+association. For it to say something about the effect of the explanatory variable, all
+other variables should be kept fixed, so that the explanatory variable is the only thing
+that can explain the differences in the output variable. That is why it is computed within
+each seed: within a seed, only the explanatory variable changes (same OD matrix and routes).
+
+\subsection{Permutation test on the Spearman correlation}
+\label{sec:perm-spearman}
+% Code: spearman_permutation_test() in r/shared/metrics/trend_test.R
+
+This test is used in the learning rate study (Section~\ref{sec:learning-rate}). It checks
+whether the trend between the learning rate (explanatory variable) and an output variable
+could be just chance. It is applied with four output variables: the final R-gap, the
+final episode, the route spread (Section~\ref{sec:route-spread}), and the commitment time
+(Section~\ref{sec:commitment-time}).
+\begin{itemize}
+  \item $H_0$: within a seed, the learning rate has no effect on the output variable.
+  \item $H_1$: within a seed, the output variable rises with the learning rate (R-gap,
+    route spread), or falls with it (final episode, commitment time).
+\end{itemize}
+
+\textbf{Intuition.} If $H_0$ is true, which run got which learning rate is arbitrary, and
+we could shuffle the values of the output variable among the runs of a seed. We only
+shuffle them within a seed, never between seeds, to control for the seed, since it may
+influence the output variable (e.g.\ some OD matrices are harder and give higher R-gaps at
+every learning rate). This is how we build the permutation distribution of the test
+statistic under $H_0$. Then, we look at whether the observed statistic is extreme under
+that distribution.
+
+\begin{enumerate}
+  \item \textbf{Per seed}: compute the Spearman correlation $\rho_s$
+    (Section~\ref{sec:spearman}) between the learning rate and the output variable,
+    over the runs of seed $s$.
+  \item \textbf{Test statistic}: average the correlations over the $S$ seeds:
+    \begin{equation}
+      T = \frac{1}{S} \sum_{s=1}^{S} \rho_s
+      \label{eq:perm-spearman-statistic}
+    \end{equation}
+  \item \textbf{Permutation distribution}: within each seed, shuffle the values of the
+    output variable among its runs, and compute $T$ again. Repeat this $B = 1\,000$
+    times, which gives $T_1, \dots, T_B$.
+  \item \textbf{p-value}: compute the share of those means that are at least as extreme
+    as the observed one. The direction depends on the output variable:
+    \begin{itemize}
+      \item \textbf{Increasing} (final R-gap, route spread): at least as high,
+        \begin{equation}
+          p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \ge T\bigr]}{B + 1}
+          \label{eq:perm-spearman-pvalue-inc}
+        \end{equation}
+      \item \textbf{Decreasing} (final episode, commitment time): at least as low,
+        \begin{equation}
+          p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \le T\bigr]}{B + 1}
+          \label{eq:perm-spearman-pvalue-dec}
+        \end{equation}
+    \end{itemize}
+    The $+1$ counts the observed value itself, so $p$ is never exactly 0.
+\end{enumerate}
+
+\textbf{How to read it.} A small p-value (below 0.05) means that such a high (or low) mean
+correlation would rarely appear by chance, so the learning rate does affect the output
+variable in the direction of the claim.
+
+\subsection{Median difference}
+\label{sec:median-diff}
+% Code: quant2_rgap_diff_*, quant3_speed_diff_*, quant4_spread_diff_*,
+%       quant5_commitment_diff_* in r/learning_rate/learning_rate_quant.qmd
+
+The Spearman correlation only says whether the output variable rises or falls with the
+explanatory variable, not by how much: $\rho = 1$ could come from an R-gap that goes from 1.0\%
+to 1.1\%. The median difference gives the magnitude. Like the Spearman correlation, it
+controls for the seed: the difference is taken within each seed, where only the
+explanatory variable changes. It works in two steps:
+\begin{enumerate}
+  \item \textbf{Per seed}: take the runs with the highest and the lowest value for the explanatory 
+  variable (e.g. learning rate), and subtract their values of the output variable:
+    \begin{equation}
+      \Delta_s = y_{s,\text{max LR}} - y_{s,\text{min LR}}
+      \label{eq:lr-diff}
+    \end{equation}
+    where $y_{s,\text{max LR}}$ is the value of the output variable in seed $s$ with the
+    highest learning rate, and $y_{s,\text{min LR}}$ the same with the lowest.
+  \item \textbf{Over seeds}: take the median of $\Delta_s$ over the $S$ seeds:
+    \begin{equation}
+      \widetilde{\Delta} = \operatorname*{median}_{s = 1, \dots, S} \Delta_s
+      \label{eq:median-lr-diff}
+    \end{equation}
+\end{enumerate}
+The median is used instead of the mean so that a single unusual seed cannot drive the
+result.
+
+\textbf{How to read it.} It is in the units of the output variable: percentage points for
+the R-gap, episodes for the final episode and the commitment time, and the 0--1 scale for
+the route spread.
