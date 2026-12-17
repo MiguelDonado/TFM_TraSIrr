@@ -5,6 +5,7 @@
 
 
 
+
 - Al drivers improve their mean travel time over time?. I mean i have checked for the aggregated mean travel times improves, but it could also be helpful to know if all drivers improve individually
 - Old numbers in src/ comments, mainly in bush_mosteller.py, factory.py and config.py. Iván's branch changes those files, so I'd wait until it's merged. (this is related to the renaming of the research questions)
 - Pasar a latex las metricas

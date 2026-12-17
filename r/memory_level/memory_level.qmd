@@ -62,8 +62,8 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
-# Load quantitative metrics (pct_converged_runs, convergence_threshold)
-source(file = here("r","shared","metrics.R"))
+# Load route stability metric (route_share_sd_runs, used by quant2)
+source(file = here("r","shared","metrics","route_stability.R"))
 
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
@@ -80,7 +80,6 @@ out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),      width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_memory.png"),  width = 12, height = 6),
   plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6),
-  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
   quant2 = list(path = file.path(fig_dir, "quant2_route_flow_stability.txt"))
 )
 
@@ -185,26 +184,6 @@ theme(
 )
 
 save_plot(out$plot1)
-```
-
-```{r}
-#| label: quant1_pct_converged_seeds
-
-# Claim (plot 1): regardless of the memory level, BM converges towards DUE.
-# A seed converges if the R-gap of its final episode is <= 5%.
-# Uses all seeds and all tested memory levels (not only the ones shown in plot 1).
-pct_converged_seeds <- data$bm_rgap |>
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    memory_level      = as.numeric(memory_level)
-  ) |>
-  pct_converged_runs(
-    threshold  = convergence_threshold,
-    group_vars = c("congestion_regime", "memory_level")
-  )
-
-pct_converged_seeds
-write.table(pct_converged_seeds, file = out$quant1$path)
 ```
 
 ## Interpretation plot 1

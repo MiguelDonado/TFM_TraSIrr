@@ -105,15 +105,7 @@
       2. Linear regression (slope is how much increases the episode to converge as variable I (interval) increases.). $E = \beta_0 + \beta_1I + \epsilon$ 
       3. They prefer to visualize a heatmap with the nº vehicles in the network. The value instead of being the R-gap, it should be the nºvehicles in the network, or the mean speed, or the halting (stopped) vehicles.
 ## RQ3 - Memory level
-1. FIRST PLOT
-   1. **Claim**: Regardless the memory level it converges towards DUE.
-   2. **Quantitative metric**: 
-      1. Percentage of converged seed (R-gap threshold 5%). 
-2. SECOND PLOT
-   1. **Claim**: New observations may have a stronger effect on the perceptions about routes when memory is lower than with high memory. Because for example with perfect memory each new observation contributes only 1/N to the average.
-   2. **Quantitative metric**:
-        - I will not use any quantitative metric for this case, cuz it is strongly related with the next plot, in which I talk about the route flow stability, and how lower memory leads to more instability. 
-3. THIRD PLOT
+1. THIRD PLOT
    1. **Claim**: Lower memory leads to agents that are more responsive to surprising observations. For example, a poor travel-time observation on the most likely route can substantially reduce its choice probability and shift probability towards other routes. The greater responsiveness to recent observations at lower memory levels therefore results in more frequent changes in route choice and greater variability in route flows. In contrast, with higher memory levels, agents tend to stabilise their route choices earlier.
    2. **Quantitative metric**:
       See https://chatgpt.com/c/6b21605d-531c-83ed-a916-08401215af82
@@ -153,57 +145,18 @@ FIRST PLOT
          - **Recovery ratio:** group-1 share after restoration ÷ group-1 share before the disruption. For example, 0.5 means half of the previous use has returned; 0 means none.
          - **Adaptation time:** episodes after the disruption starts until the group-1 share falls below 10% of its pre-disruption level.
 ## RQ5 (LEARNING RATE)
-FIRST PLOT
-   1. **Claim**: Regardless of the learning rate it converges in all cases.
-   2. **Quantitative metric**: Percentage of converged seed (R-gap threshold 5%). 
-        - Specifics: 
-          - Only look at the last episode (mean over window of last episodes was an option, but I decided it is better to just stick with the last episode, cuz if last episode is a spike, then I should not consider it as converged even if last episodes were correct).
-          - Use a high number of seeds.
-          - We do not care about negative values. Cuz with high congestion we get all positive values, or very close
-        - Insights: After computing it, we get that for the high congestion scenario and the learning rate = 0.9, the percentage of converged seeds it is not 100%.
-   3. **Claim**: Higher learning rate -> Higher final R-gap
-   4. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final R-gap.
-     - For more details look in /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/spearman_correlation.md, /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/helpers/permutation_test_spearm_corr.md.
-     - Specifics:
-       - Groups: The learning rate values  
-       - Statistic: Mean of within-seed spearman correlation between learning rate and final-episode R-gap. Spearman (rank-based) because the claim is monotonic ("higher LR → higher R-gap"), not linear, and it is robust to R-gap spikes.
-       - Computed within each seed because the OD matrix is the same across learning rates for a given seed, but differs between seeds.
-       - H0: the learning rate has no effect on the final R-gap. Under H0, the R-gaps are shuffled among each seed, and the statistic is recomputed 1000 times.
-       - p-value (one-sided): share of shuffles whose statistic is at least as high as the observed one.
-       - Run separately for each congestion regime.
-     - Insights: In the high congestion scenario, the final R-gap increases with the learning rate in 9 of 10 seeds (mean ρ = 0.95, median ρ = 1, permutation p < 0.001).
-   5. **Claim**: Higher learning rate -> Faster convergence
-   6. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final episode. Equivalent to "**Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and final R-gap."
-SECOND PLOT
-   1. **Claim**: Higher learning rate -> More spread over routes (lower learning rates have more time to discover the optimal route and concentrate there, with higher learning rates each agent commits early to whichever good route it happened to find).
-   2. **Quantitative metric**: Within-seed permutation test on the mean Spearman correlation between learning rate and the mean normalized nº effective routes (OD-level).
-      - Specifics: 
-        - There are two existing versions of the nº effective routes. We could compute it at the agent-level (agent routes probabilities) or at the OD-pair level (OD pair routes shares). Because the claim we made is about the demand of the OD pair being more dispersed among the available routes, we will choose the nº effective routes at the OD-level.
-        - We also computed the nºeff routes at the agent-level, and regardless the learning rate, all agents ended up with almost deterministic policies (that is, with most probability mass concentrated in a single route). Each agent ends up committed to one route at every LR, so the difference is in which routes agents commit to. With high LR, agents lock in early on different good routes, so the OD's flow is more spread.
-        - Part of this claim (higher learning rates do not wait for optimal route) is already confirmed and proved by the previous claim: "Higher learning rate -> Higher final R-gap". This claim and quantitative metric explains the how: the extra cost comes from flow being split over several good routes. One caveat: in DUE, flow can be legitimately split over routes of equal cost, so "more spread" isn't automatically "worse". Thats why the R-gap remains the measure of quality.
-        - The mean over OD pairs is unweighted (all OD pairs have a similar demand).
-
-
-
-
-
-
-
 MECHANISM
-   1. **Claim**: Higher learning rates lead to an earlier commitment with one route, whereas lower learning rates updates are smaller and takes longer
-   2. **Quantitative metric**:
-      1. Commitment time: First episode at which an agent's highest route probability exceeds 0.9. Report median over agents per run. For all runs you can aggregate again, and take the median or mean... Agents that never reach 0.9 have no commitment time, so report their share separately 
+   1. **Claim**: Lower learning rates more people on the shortest paths.
+   2. - Im also thinking that another claim i made is that with lower learning rate more people locked in on the shortest path. so maybe i could check the share of people on the shortest path for the last episode 
 
 ## RQ6 (RISK AVERSION)
-FIRST PLOT 
-   1. It is an explanatory plot, that illustrates how the mechanism works, and it doesnt need a quantitative metric.
 SECOND PLOT
    1. **Claim**: Risk-sensitive populations generally do not converge towards DUE.
    2. **Quantitative metric**:
       1. Percentage of runs that reached DUE for each type of population. But first I have to define what it means "reached DUE". It means that the mean over the window is below epsilon. Use the same criteria for RQ1, and other definitions of reached DUE.
       THIRD PLOT
-   1. **Claim**: Drivers start taking paths with higher travel time, but with less travel time variability.
-   2. **Quantitative metric**:
+   3. **Claim**: Drivers start taking paths with higher travel time, but with less travel time variability.
+   4. **Quantitative metric**:
       1. Compute the KDE for routes and departure times (intervals of 15 min). Because the travel time distribution of a route may vary depending if we consider risk-sensitive or risk-insensitive drivers, compute the KDE independently for both scenarios (one KDE using only travel times from risk-averse and another from risk-insensitive), and check if it agrees. (optional) instead of considering times from the whole simulation run, consider times only from some window (e.g. last 50 episodes or so...)
       2. From KDE I compute the mean and std. deviation in order to describe each route for each interval group.
       3. Score each population by the routes they took. Make the average of $\mu$ and $\sigma$.

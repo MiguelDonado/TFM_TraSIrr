@@ -17,10 +17,7 @@ editor_options:
   the final ability of the system to approach a DUE state.
 
 Convergence is measured via three R-gap variants computed by the `DUE_convergence`
-package: aggregated R-gap (overall convergence level), refined R-gap by departure
-interval (temporal heterogeneity), and OD-specific R-gap (spatial heterogeneity).
-BM is compared against `duaIterate` — SUMO's built-in DUE solver — as a sanity-check
-baseline.
+package.
 
 On this research question only the aggregated R-gap will be considered.
 
@@ -30,12 +27,6 @@ On this research question only the aggregated R-gap will be considered.
 3. Convergence episode vs Learning rate
 4. (Appendix) Policy stabilization
 For more details, check the research questions document.
-
-**Quantitative analysis**
-1. Percentage of converged seeds (below 5%). Permutation test
-2. 
-
-
 
 ```{r}
 #| label: setup
@@ -64,9 +55,6 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
-# Load shared quantitative metrics
-source(file = here("r","shared","metrics.R"))
-
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -83,8 +71,7 @@ out <- list(
   plot2  = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_learning.png"), width = 12, height = 6),
   plot3  = list(path = file.path(fig_dir, "plot3_convergence_speed_l.png"),           width = 12, height = 6),
   plot4  = list(path = file.path(fig_dir, "plot4_route_flow_stability.png"),          width = 12, height = 6),
-  table1 = list(path = file.path(fig_dir, "quantitative_table.txt")),
-  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt"))
+  table1 = list(path = file.path(fig_dir, "quantitative_table.txt"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -112,7 +99,6 @@ labels_seeds <- paste0("S", seq_along(representative_seeds))
 
 exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
 ```
-
 
 ```{r}
 #| label: data_plot1
@@ -194,251 +180,6 @@ coord_cartesian(ylim=c(-5,upper_limit_y_axis)) +
 
 save_plot(out$plot1)
 ```
-
-```{r}
-#| label: quant1_pct_converged_seeds
-
-# Claim (plot 1): regardless of the learning rate, BM converges towards DUE.
-# A seed converges if the R-gap of its final episode is <= 5%.
-# Uses all seeds and all tested learning rates (not only the ones shown in plot 1).
-pct_converged_seeds <- data$bm_rgap |>
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    learning_rate     = as.numeric(learning_rate)
-  ) |>
-  pct_converged_runs(
-    threshold  = convergence_threshold,
-    group_vars = c("congestion_regime", "learning_rate")
-  )
-
-pct_converged_seeds
-write.table(pct_converged_seeds, file = out$quant1$path)
-
-```
-
-```{r}
-#| label: final_runs
-
-# One row per run: its final episode.
-# rgap = final R-gap, episode = last episode (when the stopping rule fired)
-final_runs <- data$bm_rgap |>
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    learning_rate     = as.numeric(learning_rate)
-  ) |>
-  slice_max(episode, n = 1, with_ties = FALSE, by = run_id)
-```
-
-```{r}
-#| label: quant2_spearman_lr_rgap
-
-# Claim: higher learning rate -> higher final R-gap.
-# Step 1: Spearman correlation between learning rate and final R-gap, per seed
-spearman_rgap_seeds <- final_runs |>
-  spearman_per_seed(param = learning_rate, value = rgap, group_vars = "congestion_regime")
-
-spearman_rgap_seeds
-
-# Step 2: Average and median of the per-seed correlations
-spearman_rgap_summary <- spearman_rgap_seeds |>
-  summarise(
-    n_seeds    = n(),
-    mean_rho   = mean(rho),
-    median_rho = median(rho),
-    .by = congestion_regime
-  )
-
-spearman_rgap_summary
-
-# Step 3: Within-seed permutation test (H0: learning rate has no effect)
-spearman_rgap_test <- final_runs |>
-  spearman_permutation_test(
-    param      = learning_rate,
-    value      = rgap,
-    group_vars = "congestion_regime",
-    direction  = "increasing"
-  )
-
-spearman_rgap_test
-```
-
-```{r}
-#| label: quant3_spearman_lr_convergence_speed
-
-# Claim: higher learning rate -> faster convergence (in the MARL sense: fewer
-# episodes until the stopping rule fires, i.e. policies stop changing).
-# Runs that hit max_episodes simply rank as the slowest of their seed.
-# Step 1: Spearman correlation between learning rate and last episode, per seed
-spearman_speed_seeds <- final_runs |>
-  spearman_per_seed(param = learning_rate, value = episode, group_vars = "congestion_regime")
-
-spearman_speed_seeds
-
-# Step 2: Average and median of the per-seed correlations
-spearman_speed_summary <- spearman_speed_seeds |>
-  summarise(
-    n_seeds    = n(),
-    mean_rho   = mean(rho),
-    median_rho = median(rho),
-    .by = congestion_regime
-  )
-
-spearman_speed_summary
-
-# Step 3: Within-seed permutation test (H0: learning rate has no effect)
-spearman_speed_test <- final_runs |>
-  spearman_permutation_test(
-    param      = learning_rate,
-    value      = episode,
-    group_vars = "congestion_regime",
-    direction  = "decreasing"
-  )
-
-spearman_speed_test
-```
-
-```{r}
-#| label: quant4_spearman_lr_route_spread
-
-# Claim: higher learning rate -> route flows more spread over routes.
-# Lower learning rates explore longer, so most agents end up on the optimal
-# route (flow concentrated). Higher learning rates commit early to any good
-# route, so different agents lock onto different routes (flow spread).
-# Each agent ends up nearly deterministic at every LR, so the spread is
-# measured at the OD level: shares of the OD's flow on each of its routes.
-# Spread per OD = normalized effective number of routes of those shares
-# (0: all flow on one route, 1: evenly spread over all available routes).
-# Normalized so ODs with different numbers of routes are comparable, and we
-# can take the mean among them
-
-# Number of available routes per OD and run (flow_paths only lists routes
-# that carry flow, so it would undercount)
-n_alternatives_od <- data$od_routes |>
-  summarise(n_alternatives = n_distinct(route_id), .by = c(run_id, origin, dest)) |>
-  rename(destination = dest)
-
-# One row per run: mean (unweighted) normalized n_eff over its ODs, at the final episode
-route_spread_runs <- data$flow_paths |>
-  # Keep each run's final episode
-  filter(episode == max(episode), .by = run_id) |>
-  # Flow per route of each OD (summed over departure time intervals)
-  summarise(
-    flow = sum(count),
-    .by = c(run_id, seed, learning_rate, n_agents, origin, destination, path)
-  ) |>
-  # Per OD: demand, effective number of routes of its flow shares
-  summarise(
-    demand = sum(flow),
-    n_eff  = n_eff_routes(flow / demand),
-    .by = c(run_id, seed, learning_rate, n_agents, origin, destination)
-  ) |>
-  left_join(n_alternatives_od, by = c("run_id", "origin", "destination")) |>
-  # ODs that cannot spread: a single trip, or a single route (0/0)
-  filter(demand > 1, n_alternatives > 1) |>
-  mutate(norm_n_eff = normalize_n_eff(n_eff, n_alternatives)) |>
-  # Per run: mean over its ODs (each OD counts the same)
-  summarise(
-    mean_norm_n_eff = mean(norm_n_eff),
-    n_ods_used      = n(),
-    .by = c(run_id, seed, learning_rate, n_agents)
-  ) |>
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    learning_rate     = as.numeric(learning_rate)
-  )
-
-route_spread_runs
-
-# Step 1: Spearman correlation between learning rate and route spread, per seed
-spearman_spread_seeds <- route_spread_runs |>
-  spearman_per_seed(param = learning_rate, value = mean_norm_n_eff, group_vars = "congestion_regime")
-
-spearman_spread_seeds
-
-# Step 2: Average and median of the per-seed correlations
-spearman_spread_summary <- spearman_spread_seeds |>
-  summarise(
-    n_seeds    = n(),
-    mean_rho   = mean(rho),
-    median_rho = median(rho),
-    .by = congestion_regime
-  )
-
-spearman_spread_summary
-
-# Step 3: Within-seed permutation test (H0: learning rate has no effect)
-spearman_spread_test <- route_spread_runs |>
-  spearman_permutation_test(
-    param      = learning_rate,
-    value      = mean_norm_n_eff,
-    group_vars = "congestion_regime",
-    direction  = "increasing"
-  )
-
-spearman_spread_test
-```
-
-```{r}
-#| label: manuel_molano_data
-
-out_dir <- "manuel_molano_data"
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-
-write_csv(n_alternatives_od,       file.path(out_dir, "n_alternatives_od.csv"))
-write_csv(route_spread_runs,       file.path(out_dir, "route_spread_runs.csv"))
-write_csv(spearman_spread_seeds,   file.path(out_dir, "spearman_spread_seeds.csv"))
-write_csv(spearman_spread_summary, file.path(out_dir, "spearman_spread_summary.csv"))
-write_csv(spearman_spread_test,    file.path(out_dir, "spearman_spread_test.csv"))
-```
-
-```{r} 
-#| label: video_manuel_molano_comparison
-
-# Crtieria: The seed that shows the highest difference between the statistic 
-# value when the learning rate takes value 0.3 vs 0.9.
-selected_seed_row <- route_spread_runs |> group_by(seed, congestion_regime) |> 
-  summarise(my_range = max(mean_norm_n_eff) - min(mean_norm_n_eff)) |> ungroup() |> 
-  slice_max(my_range, n = 1)
-selected_seed <- selected_seed_row |> pull(seed)
-
-data_by_seed_and_od <- data$flow_paths |>
-  # Keep each run's final episode
-  filter(episode == max(episode), .by = run_id) |>
-  # Flow per route of each OD (summed over departure time intervals)
-  summarise(
-    flow = sum(count),
-    .by = c(run_id, seed, learning_rate, n_agents, origin, destination, path)
-  ) |>
-  # Per OD: demand, effective number of routes of its flow shares
-  summarise(
-    demand = sum(flow),
-    n_eff  = n_eff_routes(flow / demand),
-    .by = c(run_id, seed, learning_rate, n_agents, origin, destination)
-  ) |>
-  left_join(n_alternatives_od, by = c("run_id", "origin", "destination")) |>
-  # ODs that cannot spread: a single trip, or a single route (0/0)
-  filter(demand > 1, n_alternatives > 1) |>
-  mutate(norm_n_eff = normalize_n_eff(n_eff, n_alternatives))
-
-selected_od <- data_by_seed_and_od |> filter(seed == selected_seed) |> group_by(origin, destination) |> summarise(my_range = max(norm_n_eff)-min(norm_n_eff)) |> ungroup() |> slice_max(my_range, n = 1)
-
-n_routes_selected_od <- data$od_routes |> 
-  filter(
-    seed == selected_seed,
-    learning_rate == min(learning_rate),
-    origin == selected_od$origin,
-    dest == selected_od$destination
-  ) |> 
-  summarise(
-    n_routes = n_distinct(route_id)
-  )
-```
-
-## Interpretation plot 1:
-- **Final equilibrium quality**:  Despite the difference learning rates, in all cases it converges to DUE state. Therefore the learning rate has little influence on the final ability of the BM model to approach a DUE state. It also 
-- **Behavioral convergence**: Higher learning rates lead to earlier stabilization of agents route choice policies.
-- **Stability**: Contrary to the initial expectation, increasing the learning rate did not induce sustained oscillations in the aggregated R-gap trajectories.
-- **Robustness across seeds**: All seeds exhibit pretty similar behavior.
 
 ```{r}
 #| label: data_plot2
