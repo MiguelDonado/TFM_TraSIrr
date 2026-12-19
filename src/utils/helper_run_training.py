@@ -12,6 +12,7 @@ def initialize_variables():
     debug_trace = []  # DEBUG_AGENT_ID's full state, one entry per episode
     results_dict = {
         "aggregated": [],
+        "summary": [],
         "vehroute": [],
         "trips_info": [],
         "edgedata": [],

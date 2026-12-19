@@ -243,7 +243,11 @@ representative_seed <- as.numeric(representative_seeds[1])
 # straight from the network files instead of hardcoding them: an edge
 # counts as degraded if its lane speed differs between the baseline
 # network and the one config.network_degraded was swapped in with.
-network_degraded_path <- unique(data$bm_rgap$network_degraded)
+# Only the file name is taken from the data, the folder is always this one
+network_degraded_path <- here(
+  "experiments","disruption","net","templates",
+  basename(unique(data$bm_rgap$network_degraded))
+)
 stopifnot(length(network_degraded_path) == 1)
 network_normal_path <- file.path(dirname(network_degraded_path), "Normal_Sioux_Falls.net.xml")
 

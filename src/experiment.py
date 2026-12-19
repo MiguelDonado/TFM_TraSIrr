@@ -4,12 +4,13 @@ Per-episode data collection and end-of-run persistence for the BM simulation.
 Implements a two-phase pattern used inside the training loop:
 
   1. Per-episode  — parse SUMO XML outputs and agent state, accumulate
-                    into seven in-memory lists (one per data stream).
+                    into eight in-memory lists (one per data stream).
   2. End-of-run   — flush all lists to parquet files under data/.
 
 Data streams managed
 --------------------
 aggregated   — episode-level statistics (mean speed, travel time…)
+summary      — network state per second (vehicles running, halting, waiting…)
 vehroute     — per-vehicle, per-edge exit times
 trips_info   — per-vehicle trip summary (duration, length, time_loss)
 edgedata     — per-edge density and flow per time interval
@@ -41,7 +42,7 @@ convergence, plots) needs to re-apply that filter itself:
                                  BM_results the filter lives here, in the
                                  caller: internal_state() returns rows for
                                  every agent, warm-up or not.
-aggregated and edgedata are network/episode-level aggregates with no agent
+aggregated, summary and edgedata are network/episode-level aggregates with no agent
 dimension — there is no per-agent row to filter, and they must keep
 reflecting all traffic (including warm-up vehicles) to stay physically
 correct.
@@ -69,6 +70,8 @@ from config.paths import (
     ROUTES,
     STATISTICS_PARQUET,
     STATISTICS_XML,
+    SUMMARY_PARQUET,
+    SUMMARY_XML,
     SUMO_CONF,
     TRIPS_INFO_PARQUET,
     TRIPS_INFO_XML,
@@ -81,6 +84,7 @@ from parsing.sumo_outputs import (
     parse_aggregated_data,
     parse_edgedata,
     parse_section_to_raw_strings,
+    parse_summary,
     parse_trips_info,
     parse_vehroute,
 )
@@ -101,6 +105,7 @@ def prepare_data(episode, actions, rewards, agents):
 
     # network aggregate, no agent dimension — never filtered
     aggregated_result = parse_aggregated_data(episode)
+    summary_result = parse_summary(episode, SUMMARY_XML)
     vehroute_result = _filter_post_warm_up(
         rows = parse_vehroute(episode, VEHROUTE_XML), 
         post_warm_up_ids = post_warm_up_ids
@@ -117,6 +122,7 @@ def prepare_data(episode, actions, rewards, agents):
 
     output_dict = {
         "aggregated_result": aggregated_result,
+        "summary_result": summary_result,
         "vehroute_result": vehroute_result,
         "trips_info_result": trips_info_result,
         "edgedata_result": edgedata_result,
@@ -142,6 +148,7 @@ def _filter_post_warm_up(rows, post_warm_up_ids):
 def accumulate_results(results, result):
     mapping = {
         "aggregated": ("aggregated_result", "append"),
+        "summary": ("summary_result", "extend"),
         "vehroute": ("vehroute_result", "extend"),
         "trips_info": ("trips_info_result", "extend"),
         "edgedata": ("edgedata_result", "extend"),
@@ -158,6 +165,7 @@ def save_processed_data(results):
     # 1. Agnostic
     mapping = {
         "aggregated": STATISTICS_PARQUET,
+        "summary": SUMMARY_PARQUET,
         "vehroute": VEHROUTE_PARQUET,
         "trips_info": TRIPS_INFO_PARQUET,
         "edgedata": EDGEDATA_PARQUET,

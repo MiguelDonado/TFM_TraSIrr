@@ -489,13 +489,14 @@ each seed: within a seed, only the explanatory variable changes (same OD matrix 
 
 This test is used in the learning rate study (Section~\ref{sec:learning-rate}). It checks
 whether the trend between the learning rate (explanatory variable) and an output variable
-could be just chance. It is applied with four output variables: the final R-gap, the
-final episode, the route spread (Section~\ref{sec:route-spread}), and the commitment time
-(Section~\ref{sec:commitment-time}).
+could be just chance. It is applied with five output variables: the final R-gap, the
+final episode, the route spread (Section~\ref{sec:route-spread}), the commitment time
+(Section~\ref{sec:commitment-time}), and the share on the free-flow shortest path.
 \begin{itemize}
   \item $H_0$: within a seed, the learning rate has no effect on the output variable.
   \item $H_1$: within a seed, the output variable rises with the learning rate (R-gap,
-    route spread), or falls with it (final episode, commitment time).
+    route spread), or falls with it (final episode, commitment time, share on the
+    free-flow shortest path).
 \end{itemize}
 
 \textbf{Intuition.} If $H_0$ is true, which run got which learning rate is arbitrary, and
@@ -526,7 +527,8 @@ that distribution.
           p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \ge T\bigr]}{B + 1}
           \label{eq:perm-spearman-pvalue-inc}
         \end{equation}
-      \item \textbf{Decreasing} (final episode, commitment time): at least as low,
+      \item \textbf{Decreasing} (final episode, commitment time, share on the free-flow
+        shortest path): at least as low,
         \begin{equation}
           p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \le T\bigr]}{B + 1}
           \label{eq:perm-spearman-pvalue-dec}
@@ -539,10 +541,77 @@ that distribution.
 correlation would rarely appear by chance, so the learning rate does affect the output
 variable in the direction of the claim.
 
+\subsection{Spearman correlation with two explanatory variables}
+\label{sec:spearman-two}
+% Code: n_eff_agents, n_eff_runs, quant2_tau_n_eff_*, quant3_memory_n_eff_* in
+%       r/nonlinear_response/nonlinear_response_quant.qmd
+%       spearman_permutation_test() in r/shared/metrics/trend_test.R
+
+The nonlinear response study has two explanatory variables: the threshold $\tau$ and the
+memory level. This section explains how the Spearman correlation
+(Section~\ref{sec:spearman}) and its permutation test (Section~\ref{sec:perm-spearman})
+are used to study the effect of each one on how concentrated the route choice
+probabilities of the agents are.
+
+\textbf{Output variable.} It is the effective number of routes (Section~\ref{sec:n-eff}),
+computed per agent instead of per OD pair, and aggregated across agents to get one value per run:
+\begin{enumerate}
+  \item \textbf{Per agent}: apply Equation~\ref{eq:n-eff} to the probabilities that the
+    agent gives to its routes in the final episode (instead of the shares $q_k$), and
+    normalize it by its number of routes, as in Equation~\ref{eq:norm-n-eff}. It goes
+    from 0 (all the probability on one route) to 1 (spread evenly over its routes).
+  \item \textbf{Per run}: average over its agents.
+\end{enumerate}
+
+\textbf{One variable at a time.} To study the effect of one explanatory variable, the
+other one is kept fixed, in the same way as the seed. The correlations are computed, and
+the values are shuffled, only among runs with the same seed and the same value of the
+other variable. This gives one p-value for each value of the variable that is kept fixed:
+\begin{itemize}
+  \item \textbf{Effect of $\tau$}: one p-value per congestion regime and memory level.
+  \item \textbf{Effect of the memory level}: one p-value per congestion regime and $\tau$.
+\end{itemize}
+
+\textbf{Why not a single p-value?} The two variables may interact, i.e.\ the effect of one
+may depend on the value of the other. A single test would average the correlations over all
+the values of the other variable, so opposite effects could cancel out and stay hidden.
+
+\textbf{Steps.} They are the same for both variables. Let $v$ be the value of the variable
+that is kept fixed:
+\begin{enumerate}
+  \item \textbf{Per seed}: compute the Spearman correlation $\rho_{s,v}$ between the
+    explanatory variable and the output variable, over the runs of seed $s$ with the other
+    variable fixed at $v$.
+  \item \textbf{Test statistic}: average the correlations over the $S$ seeds:
+    \begin{equation}
+      T_v = \frac{1}{S} \sum_{s=1}^{S} \rho_{s,v}
+      \label{eq:spearman-two-statistic}
+    \end{equation}
+  \item \textbf{Permutation distribution}: within each seed, and with the other variable
+    fixed at $v$, shuffle the values of the output variable among the runs, and compute
+    $T_v$ again. Repeat this $B = 1\,000$ times, which gives $T_{v,1}, \dots, T_{v,B}$.
+  \item \textbf{p-value}: compute the share of those means that are at least as far from 0
+    as the observed one:
+    \begin{equation}
+      p_v = \frac{1 + \sum_{b=1}^{B}
+        \mathbf{1}\bigl[|T_{v,b}| \ge |T_v|\bigr]}{B + 1}
+      \label{eq:perm-spearman-pvalue-two}
+    \end{equation}
+    It is two-sided, i.e.\ it counts both high and low means, because the direction of the
+    effect may change with $v$.
+\end{enumerate}
+
+\textbf{How to read it.} A small p-value (below 0.05) means that the explanatory variable
+has an effect when the other one is fixed at $v$. The sign of $T_v$ gives the direction: if
+positive, a higher value of the explanatory variable spreads the probabilities over more
+routes; if negative, it concentrates them on fewer. If the sign changes with $v$, the effect
+of the explanatory variable depends on the other one.
+
 \subsection{Median difference}
 \label{sec:median-diff}
 % Code: quant2_rgap_diff_*, quant3_speed_diff_*, quant4_spread_diff_*,
-%       quant5_commitment_diff_* in r/learning_rate/learning_rate_quant.qmd
+%       quant5_commitment_diff_*, quant6_free_flow_shortest_diff_* in
+%       r/learning_rate/learning_rate_quant.qmd
 
 The Spearman correlation only says whether the output variable rises or falls with the
 explanatory variable, not by how much: $\rho = 1$ could come from an R-gap that goes from 1.0\%
@@ -567,6 +636,119 @@ explanatory variable changes. It works in two steps:
 The median is used instead of the mean so that a single unusual seed cannot drive the
 result.
 
+With two explanatory variables (Section~\ref{sec:spearman-two}), the steps are the same, but
+the other variable is also kept fixed. This gives one median difference for each of its
+values.
+
 \textbf{How to read it.} It is in the units of the output variable: percentage points for
-the R-gap, episodes for the final episode and the commitment time, and the 0--1 scale for
-the route spread.
+the R-gap and the share on the free-flow shortest path, episodes for the final episode and
+the commitment time, and the 0--1 scale for the route spread and the effective number of
+routes per agent.
+
+\subsection{Adaptation time}
+\label{sec:adaptation-time}
+% Code: disrupted_flow, adaptation_runs in r/disruption/disruption_quant.qmd
+
+This metric measures how many episodes the drivers need to move away from the disrupted
+edges. Let $f_t$ be the total flow on the disrupted edges in episode $t$. It is computed per run, in
+two steps:
+\begin{enumerate}
+  \item \textbf{Flow before the disruption}: average $f_t$ over the last 10 episodes before
+    the disruption, to get $f_{\text{before}}$.
+  \item \textbf{Adaptation time}: take the first disrupted episode in which the flow is
+    below half of $f_{\text{before}}$, and subtract the episode in which the disruption
+    started, $t_{\text{start}}$:
+    \begin{equation}
+      \text{AT} = \min\{t \in D : f_t < 0.5\, f_{\text{before}}\} - t_{\text{start}}
+      \label{eq:adaptation-time}
+    \end{equation}
+    where $D$ is the set of disrupted episodes. Runs whose flow never drops below half get
+    the length of the disruption, $|D|$.
+\end{enumerate}
+
+\textbf{How to read it.} The units are episodes: a lower adaptation time means drivers avoid
+the disrupted edges sooner. Runs that never drop below half get $|D|$.
+
+\textbf{Why sum the flow over the edges?} It gives a single value per run. The adaptation time
+differs between edges, but the effect of the memory level goes in the same direction in all of
+them, so the sum does not hide opposite effects.
+
+\subsection{Recovery}
+\label{sec:recovery}
+% Code: recovery_runs in r/disruption/disruption_quant.qmd
+
+This metric measures how much of the flow that left the disrupted edges during the disruption
+comes back once the network is restored. It uses the same total flow $f_t$ as the adaptation
+time (Section~\ref{sec:adaptation-time}), and is computed per run, in two steps:
+\begin{enumerate}
+  \item \textbf{Average flows}: average $f_t$ over 10 episodes at three moments:
+    \begin{itemize}
+      \item $f_{\text{before}}$: the last 10 episodes before the disruption,
+      \item $f_{\text{disrupted}}$: the last 10 episodes of the disruption,
+      \item $f_{\text{end}}$: the last 10 episodes of the run, with the network restored.
+    \end{itemize}
+  \item \textbf{Recovery}: divide the flow that came back by the flow that left:
+    \begin{equation}
+      \text{REC} = 100 \cdot \frac{\text{came back}}{\text{left}}
+      = 100 \cdot \frac{f_{\text{end}} - f_{\text{disrupted}}}
+                       {f_{\text{before}} - f_{\text{disrupted}}}
+      \label{eq:recovery}
+    \end{equation}
+\end{enumerate}
+
+\textbf{How to read it.} It is a percentage of the lost flow:
+\begin{itemize}
+  \item 100\%: the flow is the same as before the disruption.
+  \item 0\%: nothing comes back, the flow is the same as at the end of the disruption.
+  \item Negative: the flow keeps decreasing after the network is restored.
+\end{itemize}
+For example, if the flow goes from 500 to 100 vehicles during the disruption, and ends at
+300, then 400 left and 200 came back, so $\text{REC} = 50\%$.
+
+\textbf{Why not just compare the final flow with the one before the disruption?} That ratio
+($f_{\text{end}} / f_{\text{before}}$) mixes the drivers that came back with those that never
+left. A run where few drivers leave would get a high value without any recovery.
+
+\subsection{Mean difference between memory levels and its permutation test}
+\label{sec:mean-diff-memory}
+% Code: quant1_adaptation_*, quant2_recovery_* in r/disruption/disruption_quant.qmd
+%       margin_permutation_test() in r/shared/metrics/route_dispersion.R
+
+The disruption study compares two memory levels: perfect memory (1) and a lower one (0.1).
+The adaptation time (Section~\ref{sec:adaptation-time}) and the recovery
+(Section~\ref{sec:recovery}) are compared in the same way, with the same permutation test as
+the winning margin (Section~\ref{sec:perm-margin}).
+\begin{itemize}
+  \item $H_0$: within a seed, the memory level has no effect on the metric.
+  \item $H_1$: within a seed, perfect memory gives a higher adaptation time, or a lower
+    recovery.
+\end{itemize}
+
+\begin{enumerate}
+  \item \textbf{Per seed}: subtract the values of the two memory levels, in the order that
+    makes the difference positive:
+    \begin{align}
+      \Delta_s^{\text{AT}} &= \text{AT}_{s,\text{perfect}} - \text{AT}_{s,\text{lower}}
+      \label{eq:diff-adaptation} \\
+      \Delta_s^{\text{REC}} &= \text{REC}_{s,\text{lower}} - \text{REC}_{s,\text{perfect}}
+      \label{eq:diff-recovery}
+    \end{align}
+  \item \textbf{Test statistic}: average the differences over the $S$ seeds:
+    \begin{equation}
+      T = \frac{1}{S} \sum_{s=1}^{S} \Delta_s
+      \label{eq:mean-diff-memory}
+    \end{equation}
+  \item \textbf{Permutation distribution}: if $H_0$ is true, the names ``perfect'' and
+    ``lower'' are just labels, and swapping them within a seed flips the sign of $\Delta_s$.
+    Flip the sign of each $\Delta_s$ at random, and compute $T$ again. Repeat this
+    $B = 10\,000$ times, which gives $T_1, \dots, T_B$.
+  \item \textbf{p-value}: compute the share of those means that are at least as high as the
+    observed one, as in Equation~\ref{eq:perm-margin-pvalue}.
+\end{enumerate}
+
+\textbf{How to read it.} $T$ gives the magnitude, in episodes for the adaptation time and in
+percentage points for the recovery. A small p-value (below 0.05) means that such a high mean
+difference would rarely appear by chance, so the memory level does affect the metric.
+
+\textbf{Why not the Spearman correlation?} Only two memory levels are compared. Then a statistic like
+the mean difference is possible and is better because it also gives the magnitude.

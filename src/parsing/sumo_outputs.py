@@ -7,11 +7,12 @@ ready to be passed to pd.DataFrame() and saved as parquet.
 Function              Source file          Key columns returned
 --------------------  -------------------  ----------------------------
 parse_aggregated_data statistics.xml       episode-level scalar metrics
+parse_summary         summary.xml          time, running, halting, mean_speed, waiting, teleports
 parse_vehroute        vehroute.xml         vehicle_id, edge, exit_times
 parse_trips_info      tripsinfo.xml        vehicle_id, duration, time_loss, waiting_time
 parse_edgedata        edgedata.xml         edge, interval, density, entered
 
-XPath expressions for aggregated, vehroute, and tripsinfo are loaded
+XPath expressions for aggregated, summary, vehroute, and tripsinfo are loaded
 from config/config.yaml, keeping queries separate from parsing logic.
 parse_edgedata is the exception — its structure is too irregular for
 the generic Parser class and uses lxml directly.
@@ -37,6 +38,22 @@ def parse_aggregated_data(episode):
         value = parser.extract_one(xpath, float)
         data[name] = value
     return {"episode": episode, **data}
+
+
+def parse_summary(episode, summary_path):
+    """State of the whole network at every simulated second (one row per second)."""
+    parser = Parser(summary_path)
+
+    # One list per attribute, all with one value per second
+    columns = {
+        name: parser.extract_many(xpath, float)
+        for name, xpath in config_parser["metrics"]["summary"].items()
+    }
+
+    return [
+        {"episode": episode, **dict(zip(columns, values))}
+        for values in zip(*columns.values())
+    ]
 
 
 def parse_vehroute(episode, vehroute_path):

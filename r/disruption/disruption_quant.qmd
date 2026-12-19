@@ -1,0 +1,435 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Disruption:** Analyze whether the BM model is capable of
+  readapting and recovering the initial equilibrium traffic state after
+  a temporary degradation of link capacity
+
+**Quantitative analysis**
+
+1. Memory level (perfect vs lower) vs adaptation time (episodes until the flow on the disrupted edges drops by half). Mean of the per-seed differences + permutation test
+2. Memory level (perfect vs lower) vs recovery (share of the lost flow that comes back once the network is restored). Mean of the per-seed differences + permutation test
+
+**Data**: One run (`run_id`) = one simulation = one seed x memory level x congestion regime.
+
+**Grouping variables**: Congestion regime
+
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(xml2)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load margin_permutation_test() (is the mean of the per-seed differences just chance?)
+source(file = here("r","shared","metrics","route_dispersion.R"))
+
+# Load make_congestion_regime() (congestion regime labels)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","disruption","figures")
+out <- list(
+  quant1       = list(path = file.path(fig_dir, "quant1_diff_adaptation.txt")),
+  # Same table in LaTeX, to include in the analysis report
+  latex_quant1 = list(path = file.path(fig_dir, "quant1_diff_adaptation.tex")),
+  quant2       = list(path = file.path(fig_dir, "quant2_diff_recovery.txt")),
+  latex_quant2 = list(path = file.path(fig_dir, "quant2_diff_recovery.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: settings
+
+# The claim compares perfect memory (1) with a lower memory level
+compared_memory_levels <- c(0.1, 1)
+
+# Pre-disruption flow: mean over the last n episodes before the disruption
+n_episodes_before <- 10
+
+# A run has adapted when its flow drops below this share of the pre-disruption flow
+adaptation_threshold <- 0.5
+
+# Recovery: the flow before the restoration and at the end of the simulation are
+# means over the last n episodes of the disruption and of the simulation
+n_episodes_end <- 10
+```
+
+```{r}
+#| label: edge_data
+
+# Not read into memory yet: the file has all edges and intervals, and we only
+# need the disrupted edges
+edge_data <- open_dataset(here("r","disruption","data","bm_edgedata.parquet"))
+```
+
+```{r}
+#| label: disrupted_edges
+
+# Edges whose lane speed differs between the normal and the degraded network.
+# Only the file name is taken from the data, the folder is always net_dir
+network_degraded <- edge_data |> distinct(network_degraded) |> collect() |> pull()
+stopifnot(length(network_degraded) == 1)
+net_dir <- here("experiments","disruption","net","templates")
+
+# Returns a vector with the lane speeds, named by edge
+get_lane_speeds <- function(net_xml_path) {
+  lanes <- xml_find_all(read_xml(net_xml_path), "//lane")
+  # Remove the lane suffix (_0, _1...) to get the edge
+  edge_id <- sub("_[0-9]+$", "", xml_attr(lanes, "id"))
+  set_names(as.numeric(xml_attr(lanes, "speed")), edge_id)
+}
+
+normal_speeds   <- get_lane_speeds(file.path(net_dir, "Normal_Sioux_Falls.net.xml"))
+degraded_speeds <- get_lane_speeds(file.path(net_dir, basename(network_degraded)))
+disrupted_edges <- unique(names(degraded_speeds)[degraded_speeds != normal_speeds[names(degraded_speeds)]])
+
+disrupted_edges
+```
+
+```{r}
+#| label: disrupted_flow
+
+# Total flow on the disrupted edges, per episode.
+# The edges are added up, so there is a single value per run (this helps a lot
+# when doing the permutation test...)
+#
+# Grouping:
+#   Input (edge_data):        1 row per run_id x episode x interval x edge
+#   1. filter:                keep the disrupted edges
+#   2. by run_id and episode: sum of the flow over edges and intervals
+#                             -> 1 row per run_id x episode
+#   3. by run_id:             add flow_before (mean flow of the last 10 episodes
+#                             before the disruption)
+#                             -> 1 row per run_id x episode
+disrupted_flow <- edge_data |>
+  filter(edge %in% disrupted_edges) |>
+  select(
+    run_id, seed, n_agents, memory_level, episode, entered,
+    degradation_start_episode, degradation_end_episode
+  ) |>
+  collect() |>
+  summarise(
+    flow = sum(as.numeric(entered)),
+    .by = c(run_id, seed, n_agents, memory_level, episode,
+            degradation_start_episode, degradation_end_episode)
+  ) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level),
+    disruption_start  = as.numeric(degradation_start_episode),
+    # The normal network is already back in the end episode
+    disruption_end    = as.numeric(degradation_end_episode) - 1
+  ) |>
+  mutate(
+    flow_before = mean(flow[episode >= disruption_start - n_episodes_before &
+                            episode <  disruption_start]),
+    .by = run_id
+  )
+```
+
+```{r}
+#| label: disrupted_episodes
+
+# Keep only the episodes during the disruption (used for the adaptation time)
+#
+# Grouping:
+#   Input (disrupted_flow):  1 row per run_id x episode
+#   1. filter:               keep the disrupted episodes
+#                            -> 1 row per run_id x disrupted episode
+disrupted_episodes <- disrupted_flow |>
+  filter(episode >= disruption_start, episode <= disruption_end)
+```
+
+
+```{r}
+#| label: adaptation_runs
+
+# Adaptation time of each run: episodes from the start of the disruption until
+# the flow on the disrupted edges drops below half of its pre-disruption flow
+# (0: it already drops in the first disrupted episode).
+# Runs that never drop below half get the length of the disruption.
+#
+# Grouping:
+#   Input (disrupted_episodes):  1 row per run_id x disrupted episode
+#   1. by run_id:                first episode below half of flow_before - start disruption
+#                                -> 1 row per run_id
+adaptation_runs <- disrupted_episodes |>
+  summarise(
+    adapted         = any(flow < adaptation_threshold * flow_before),
+    adaptation_time = if (adapted) {
+                        min(episode[flow < adaptation_threshold * flow_before]) - first(disruption_start)
+                      } else {
+                        first(disruption_end) - first(disruption_start) + 1
+                      },
+    .by = c(run_id, seed, congestion_regime, memory_level)
+  )
+
+adaptation_runs |> arrange(memory_level, seed)
+```
+
+```{r}
+#| label: quant1_adaptation_diff_seeds
+
+# Claim: drivers with perfect memory adapt more slowly to the disruption than
+# drivers with lower memory.
+#
+# Step 1: Difference in adaptation time (episodes) between perfect memory and
+# the lower memory level, per seed.
+# Positive: in that seed, perfect memory needs more episodes to adapt.
+#
+# Grouping:
+#   Input (adaptation_runs):           1 row per run_id
+
+#   1. filter:                         keep the two compared memory levels
+#   2. by congestion_regime and seed:  time with perfect memory - time with lower memory
+#                                      -> 1 row per regime x seed
+adaptation_diffs <- adaptation_runs |>
+  filter(memory_level %in% compared_memory_levels) |>
+  summarise(
+    time_lower   = adaptation_time[memory_level == min(compared_memory_levels)],
+    time_perfect = adaptation_time[memory_level == max(compared_memory_levels)],
+    diff         = time_perfect - time_lower,
+    .by = c(congestion_regime, seed)
+  )
+
+adaptation_diffs
+```
+
+```{r}
+#| label: quant1_adaptation_summary
+
+# Step 2: Mean of the per-seed differences.
+# E.g. 90: perfect memory needs on average 90 more episodes to adapt.
+#
+# Grouping:
+#   Input (adaptation_diffs):  1 row per regime x seed
+#   1. by congestion_regime:   means over seeds
+#                              -> 1 row per regime
+adaptation_summary <- adaptation_diffs |>
+  summarise(
+    n_seeds           = n(),
+    mean_time_lower   = mean(time_lower),
+    mean_time_perfect = mean(time_perfect),
+    mean_diff         = mean(diff),
+    .by = congestion_regime
+  )
+
+adaptation_summary
+```
+
+```{r}
+#| label: quant1_adaptation_test
+
+# Step 3: Permutation test on the mean difference (H0: the memory level has no
+# effect). Under H0, the labels "perfect" and "lower" could be swapped within any
+# seed, which flips the sign of its difference. Same test as the one of the
+# winning margin (spatial comparison).
+# One-sided.
+#
+# Grouping:
+#   Input (adaptation_diffs):  1 row per regime x seed
+#   1. by congestion_regime:   flip signs at random and compute the mean, many
+#                              times. Compare with the observed mean
+#                              -> 1 row per regime
+adaptation_test <- adaptation_diffs |>
+  summarise(
+    p_value = margin_permutation_test(diff),
+    .by = congestion_regime
+  )
+
+adaptation_test
+```
+
+```{r}
+#| label: quant1_adaptation_table
+
+# Table for the report: summary (step 2) and test (step 3) together.
+#
+# Grouping:
+#   Input (adaptation_summary, adaptation_test):  1 row per regime each
+#   1. join by congestion_regime                  -> 1 row per regime
+adaptation_table <- adaptation_summary |>
+  left_join(adaptation_test, by = "congestion_regime")
+
+adaptation_table
+write.table(adaptation_table, file = out$quant1$path)
+
+# LaTeX version
+adaptation_table |>
+  select(
+    "Congestion regime" = congestion_regime,
+    "Seeds"             = n_seeds,
+    "Lower memory"      = mean_time_lower,
+    "Perfect memory"    = mean_time_perfect,
+    "Mean difference"   = mean_diff,
+    "$p$-value"         = p_value
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 0, 1, 1, 1, 3),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant1$path)
+```
+
+```{r}
+#| label: recovery_runs
+
+# Recovery of each run: share (%) of the flow lost during the disruption that
+# comes back once the network is restored.
+#   recovery = came back / left
+#            = (flow_end - flow_disrupted) / (flow_before - flow_disrupted)
+# 0: nobody comes back, 100: the flow is the same as before the disruption,
+# negative: the flow keeps decreasing after the network is restored.
+#
+# Grouping:
+#   Input (disrupted_flow):  1 row per run_id x episode
+#   1. by run_id:            mean flow of the last 10 disrupted episodes and of
+#                            the last 10 episodes of the simulation
+#                            -> 1 row per run_id
+#   2. per row:              recovery
+recovery_runs <- disrupted_flow |>
+  summarise(
+    flow_before    = first(flow_before),
+    flow_disrupted = mean(flow[episode >  disruption_end - n_episodes_end &
+                               episode <= disruption_end]),
+    flow_end       = mean(flow[episode > max(episode) - n_episodes_end]),
+    .by = c(run_id, seed, congestion_regime, memory_level)
+  ) |>
+  mutate(
+    recovery = 100 * (flow_end - flow_disrupted) / (flow_before - flow_disrupted)
+  )
+
+# The recovery only makes sense if the disruption reduced the flow
+stopifnot(
+  "Recovery can't be computed: in some run the disruption did not reduce the flow (flow_disrupted >= flow_before)." =
+    recovery_runs$flow_disrupted < recovery_runs$flow_before
+)
+
+recovery_runs |> arrange(memory_level, seed)
+```
+
+```{r}
+#| label: quant2_recovery_diff_seeds
+
+# Claim: after the network is restored, drivers with lower memory partially come
+# back to the disrupted edges, while drivers with perfect memory keep avoiding them.
+#
+# Step 1: Difference in recovery (percentage points) between the lower memory
+# level and perfect memory, per seed.
+# Positive: in that seed, the flow recovers more with lower memory.
+#
+# Grouping:
+#   Input (recovery_runs):             1 row per run_id
+#   1. filter:                         keep the two compared memory levels
+#   2. by congestion_regime and seed:  recovery with lower memory - recovery with perfect memory
+#                                      -> 1 row per regime x seed
+recovery_diffs <- recovery_runs |>
+  filter(memory_level %in% compared_memory_levels) |>
+  summarise(
+    recovery_lower   = recovery[memory_level == min(compared_memory_levels)],
+    recovery_perfect = recovery[memory_level == max(compared_memory_levels)],
+    diff             = recovery_lower - recovery_perfect,
+    .by = c(congestion_regime, seed)
+  )
+
+recovery_diffs
+```
+
+```{r}
+#| label: quant2_recovery_summary
+
+# Step 2: Mean of the per-seed differences.
+#
+# Grouping:
+#   Input (recovery_diffs):   1 row per regime x seed
+#   1. by congestion_regime:  means over seeds
+#                             -> 1 row per regime
+recovery_summary <- recovery_diffs |>
+  summarise(
+    n_seeds               = n(),
+    mean_recovery_lower   = mean(recovery_lower),
+    mean_recovery_perfect = mean(recovery_perfect),
+    mean_diff             = mean(diff),
+    .by = congestion_regime
+  )
+
+recovery_summary
+```
+
+```{r}
+#| label: quant2_recovery_test
+
+# Step 3: Permutation test on the mean difference (H0: the memory level has no
+# effect). Same test as in quant1.
+# One-sided.
+#
+# Grouping:
+#   Input (recovery_diffs):   1 row per regime x seed
+#   1. by congestion_regime:  flip signs at random and compute the mean, many
+#                             times. Compare with the observed mean
+#                             -> 1 row per regime
+recovery_test <- recovery_diffs |>
+  summarise(
+    p_value = margin_permutation_test(diff),
+    .by = congestion_regime
+  )
+
+recovery_test
+```
+
+```{r}
+#| label: quant2_recovery_table
+
+# Table for the report: summary (step 2) and test (step 3) together.
+#
+# Grouping:
+#   Input (recovery_summary, recovery_test):  1 row per regime each
+#   1. join by congestion_regime              -> 1 row per regime
+recovery_table <- recovery_summary |>
+  left_join(recovery_test, by = "congestion_regime")
+
+recovery_table
+write.table(recovery_table, file = out$quant2$path)
+
+# LaTeX version
+recovery_table |>
+  select(
+    "Congestion regime"    = congestion_regime,
+    "Seeds"                = n_seeds,
+    "Lower memory (\\%)"   = mean_recovery_lower,
+    "Perfect memory (\\%)" = mean_recovery_perfect,
+    "Mean difference (pp)" = mean_diff,
+    "$p$-value"            = p_value
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 0, 1, 1, 1, 3),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant2$path)
+```
