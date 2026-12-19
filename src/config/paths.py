@@ -123,6 +123,7 @@ They follow tidy standards and are ready to use for data analysis
 PROCESSED_DATA_DIR = DATA_DIR / "processed"
 EDGEDATA_PARQUET = PROCESSED_DATA_DIR / "edgedata.parquet"
 STATISTICS_PARQUET = PROCESSED_DATA_DIR / "statistics.parquet"
+SUMMARY_PARQUET = PROCESSED_DATA_DIR / "summary.parquet"
 TRIPS_INFO_PARQUET = PROCESSED_DATA_DIR / "trips_info.parquet"
 VEHROUTE_PARQUET = PROCESSED_DATA_DIR / "vehroute.parquet"
 

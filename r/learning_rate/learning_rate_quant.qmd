@@ -26,6 +26,7 @@ Convergence to DUE is measured with the aggregated R-gap, computed by the
 3. Learning rate vs convergence speed (last episode). Spearman per seed + permutation test
 4. Learning rate vs route spread. Spearman per seed + permutation test
 5. Learning rate vs commitment time. Spearman per seed + permutation test
+6. Learning rate vs % of agents on the free-flow shortest path. Spearman per seed + permutation test
 
 **Data**: One run (`run_id`) = one simulation = one seed x learning rate x congestion regime.
 
@@ -81,7 +82,9 @@ out <- list(
   quant4       = list(path = file.path(fig_dir, "quant4_spearman_spread.txt")),
   latex_quant4 = list(path = file.path(fig_dir, "quant4_spearman_spread.tex")),
   quant5       = list(path = file.path(fig_dir, "quant5_spearman_commitment.txt")),
-  latex_quant5 = list(path = file.path(fig_dir, "quant5_spearman_commitment.tex"))
+  latex_quant5 = list(path = file.path(fig_dir, "quant5_spearman_commitment.tex")),
+  quant6       = list(path = file.path(fig_dir, "quant6_spearman_free_flow_shortest.txt")),
+  latex_quant6 = list(path = file.path(fig_dir, "quant6_spearman_free_flow_shortest.tex"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -889,6 +892,219 @@ spearman_commitment_table |>
   knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 0, 2, 2, 3, 1),
                escape = FALSE, linesep = "") |>
   writeLines(out$latex_quant5$path)
+```
+
+```{r}
+#| label: free_flow_shortest_agents
+
+# Is the final route of each agent its free-flow shortest path?
+# Free-flow shortest path: fastest route at the speed limit, with no congestion.
+#
+# The free-flow shortest path is the route_id 0 of each OD pair. 
+# When computing the k routes, duarouter computes first the shortest path and 
+# adds it to the list. Then that list 
+
+
+# Proof, following the Python code:
+#   1. src/simulation/scenario.py, compute_k_routes(): the first duarouter call 
+#      returns the free-flow shortest path. It is stored first in od_routes[od]; 
+#   2. src/agents/factory.py, initialize_agents(): each agent receives the whole list
+#      of its OD pair, routes = scen.od_routes[od], and its p has one entry per
+#      route, in that order.
+#   3. src/agents/bush_mosteller.py, select_action(): the action is a position in
+#      that list, rng.choice(n_routes, p = p) -> 0, 1, 2...
+#   4. src/simulation/environment.py, _generate_routes_file(): the position is
+#      turned back into edges with od_routes[od][route_idx].
+#   5. src/agents/bush_mosteller.py, internal_state(): bm_results writes route_id
+#
+# Agents with a single route are left out: their only route is route 0, so they
+# would raise the share by the same amount at every learning rate.
+#
+# Grouping:
+#   Input (bm_results):          1 row per run_id x episode x agent x route
+#   1. by run_id:                keep the final episode
+#   2. by run_id and agent_id:   number of routes of the agent
+#                                -> 1 row per run_id x agent
+#   3. filter n_routes > 1:      drop single-route agents
+#   4. join final_routes:        is the final route route 0?
+free_flow_shortest_agents <- data$bm_results |>
+  filter(episode == max(episode), .by = run_id) |>
+  summarise(
+    n_routes = n_distinct(route_id),
+    .by = c(run_id, seed, learning_rate, n_agents, agent_id)
+  ) |>
+  filter(n_routes > 1) |>
+  inner_join(final_routes, by = c("run_id", "agent_id")) |>
+  mutate(on_free_flow_shortest = route_id == 0)
+
+free_flow_shortest_agents
+```
+
+```{r}
+#| label: free_flow_shortest_runs
+
+# % of agents of each run whose final route is the free-flow shortest path.
+# All agents of the run are pooled
+#
+# Grouping:
+#   Input (free_flow_shortest_agents):  1 row per run_id x agent
+#   1. by run_id:                       % of agents on route 0
+#                                       -> 1 row per run_id
+free_flow_shortest_runs <- free_flow_shortest_agents |>
+  summarise(
+    pct_free_flow_shortest = 100 * mean(on_free_flow_shortest),
+    .by = c(run_id, seed, learning_rate, n_agents)
+  ) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    learning_rate     = as.numeric(learning_rate)
+  )
+
+free_flow_shortest_runs
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_seeds
+
+# Claim: higher learning rate -> fewer agents end on the free-flow shortest path.
+# Lower learning rates explore longer, so more agents find it; higher learning rates
+# commit early to whichever good route they found.
+# Note: this does not show that it is why the R-gap is lower. Under high congestion
+# the free-flow shortest path can be congested, so it may not be the best route anymore,
+# i.e. sending all agents on the shortest path it is not a good option if high congestion
+# and the network and demand scenario is not trivial
+#
+# Step 1: Spearman correlation between learning rate and % on the free-flow shortest
+# path, per seed.
+# rho = -1: in that seed, the % always decreases with the learning rate.
+#
+# Grouping:
+#   Input (free_flow_shortest_runs):   1 row per run_id
+#   1. by congestion_regime and seed:  Spearman across its learning rates
+#                                      -> 1 row per regime x seed
+spearman_shortest_seeds <- free_flow_shortest_runs |>
+  spearman_per_seed(param = learning_rate, value = pct_free_flow_shortest, group_vars = "congestion_regime")
+
+spearman_shortest_seeds
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_summary
+
+# Step 2: Average and median of the per-seed correlations.
+# Mean close to -1: the % decreases with the learning rate in almost all seeds.
+#
+# Grouping:
+#   Input (spearman_shortest_seeds):  1 row per regime x seed
+#   1. by congestion_regime:          mean and median of rho over seeds
+#                                     -> 1 row per regime
+spearman_shortest_summary <- spearman_shortest_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = congestion_regime
+  )
+
+spearman_shortest_summary
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_test
+
+# Step 3: Within-seed permutation test (H0: learning rate has no effect).
+# Small p-value: a mean rho this low is unlikely to be just chance.
+#
+# Grouping:
+#   Input (free_flow_shortest_runs):   1 row per run_id
+#   1. by congestion_regime and seed:  shuffle the % on the free-flow shortest path,
+#                                      compute Spearman
+#   2. by congestion_regime:           mean rho over seeds
+#   Repeat 1-2 n_perm times, and compare with the observed mean rho
+#                                      -> 1 row per regime (p_value, n_as_extreme...)
+spearman_shortest_test <- free_flow_shortest_runs |>
+  spearman_permutation_test(
+    param      = learning_rate,
+    value      = pct_free_flow_shortest,
+    group_vars = "congestion_regime",
+    direction  = "decreasing"
+  )
+
+spearman_shortest_test
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_diff_seeds
+
+# Magnitude: Spearman only says the % falls, not by how much.
+#
+# Step 1: Difference in % on the free-flow shortest path between the highest and the
+# lowest learning rate, per seed (in percentage points).
+# Negative: in that seed, fewer agents end on it at the highest learning rate.
+#
+# Grouping:
+#   Input (free_flow_shortest_runs):   1 row per run_id
+#   1. by congestion_regime and seed:  % at max LR - % at min LR
+#                                      -> 1 row per regime x seed
+shortest_diffs <- free_flow_shortest_runs |>
+  summarise(
+    diff = pct_free_flow_shortest[which.max(learning_rate)] -
+           pct_free_flow_shortest[which.min(learning_rate)],
+    .by = c(congestion_regime, seed)
+  )
+
+shortest_diffs
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_diff_summary
+
+# Step 2: Median of the per-seed differences.
+# E.g. -10: in the typical seed, 10 percentage points fewer agents end on the
+# free-flow shortest path at the highest learning rate than at the lowest.
+#
+# Grouping:
+#   Input (shortest_diffs):   1 row per regime x seed
+#   1. by congestion_regime:  median of diff over seeds
+#                             -> 1 row per regime
+shortest_diff_summary <- shortest_diffs |>
+  summarise(
+    median_diff = median(diff),
+    .by = congestion_regime
+  )
+
+shortest_diff_summary
+```
+
+```{r}
+#| label: quant6_free_flow_shortest_table
+
+# Table for the report: summary (step 2), test (step 3) and magnitude together.
+#
+# Grouping:
+#   Input (spearman_shortest_summary, spearman_shortest_test,
+#          shortest_diff_summary):                1 row per regime each
+#   1. join by congestion_regime                  -> 1 row per regime
+spearman_shortest_table <- spearman_shortest_summary |>
+  left_join(spearman_shortest_test, by = "congestion_regime") |>
+  left_join(shortest_diff_summary, by = "congestion_regime")
+
+spearman_shortest_table
+write.table(spearman_shortest_table, file = out$quant6$path)
+
+# LaTeX version
+spearman_shortest_table |>
+  select(
+    "Congestion regime"     = congestion_regime,
+    "Seeds"                 = n_seeds,
+    "Mean $\\rho$"          = mean_rho,
+    "Median $\\rho$"        = median_rho,
+    "$p$-value"             = p_value,
+    "Median $\\Delta$ (pp)" = median_diff
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 0, 2, 2, 3, 1),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant6$path)
 ```
 
 ```{r} 

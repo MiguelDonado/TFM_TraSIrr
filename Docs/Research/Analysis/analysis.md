@@ -39,11 +39,7 @@
 - **Question**: Gain insights about how congestion evolves over the 1 hour. 
 - **Additional info**: Right now, departures are spread evenly over the hour. That does not directly imply the number of vehicles in the network has to stay constant all over the hour, cuz congestion propagates over time. The vehicle count stays constant cuz vehicles are leaving as fast as they enter. Queues do not grow over time and congestion does not propagate over time.
 - **Approaches**:
-    1. **Plot (over time) of the "\<some_attribute\>" vehicles in the network per minute**: It can be applied to whatever episode (first episode, last episode...). The only thing it doesnt capture is if the congestion moves from one area to another area.
-         - **running**: Vehicles in the network (like the warm-up plot)
-         - **halting**: Vehicles that are stopped (most direct network-wide congestion signal, the total number of vehicles queuing)
-         - **meanSpeed**: Average speed in the network
-    2. **Heatmap**: Heatmap with episodes on the x-axis, with interval groups on the y-axis and the value for the cells some of the following options:
+    1. **Heatmap**: Heatmap with episodes on the x-axis, with interval groups on the y-axis and the value for the cells some of the following options:
        - nºvehicles in the network
        - mean speed
        - halting (stopped) vehicles.
@@ -123,33 +119,7 @@
       3. A similar thing happens with the OD pairs. Cuz we are averaging over OD pairs, each contributes the same. So we wanna do a weighted average, using as weights the demand of each OD pair. If an OD pair has small demand, it is easy for it to get large standard deviation values, and they would distort the final average over OD pairs. Example:
       All OD pairs demand 200, but one OD pair has 20 vehicles only. We get a standard deviation for that OD pair of 50%. That would distort the other standard deviations that might be smaller. So we weight each OD pair by its demand.
 
-## RQ4 (DISRUPTION RECOVERY SCENARIO)
-FIRST PLOT
-   1. **Claim**: Lower memory drivers adapt faster and recover partially, whereas perfect memory does not recover, and adapt slower.
-   2. **Quantitative metric**:
-      - Recovery ratio: window of flow on disrupted edges before restoration / window of flow on disruption edges after restoration. I can show a boxplot. I could also take an average over seeds and that way I would get only one number.
-      - Adaptation time: nº episodes it takes to go below 10% of pre-disruption window levels. I can show a boxplot. I could also take an average over seeds and that way I would get only one number.
-      SECOND PLOT
-   1. **Claim**: Paths that were disrupted its flow reduces during disruption period (this reduction/adaptation is faster for lower memory agents). They recover in the case of lower memory agents and they do not recover for perfect memory agents.
-   2. **Quantitative metric**:
-      The flow on the disrupted edges (plot 1) is essentially the sum of the flows on all paths that use those edges, so the two sets of numbers will tell the same story. The path-level version is the more precise one: it measures agents' route choices directly and excludes paths that were never used.
-      -  (Optional cuz its very similar to the previous metric) We distinguish 3 groups of paths per OD pair:
-         1. **Disrupted paths that carried flow before the disruption** (for example a mean share > 1% in the pre-disruption window). These are the only paths where "reduce" and "recover" mean anything.
-         2. **Disrupted paths that carried no flow before.** They can't reduce, and "recovering" to zero is meaningless. **Exclude them.** If they were included, they'd dilute the averages and make every memory level look like it "recovered" (from 0 to 0).
-         3. **Non-disrupted paths.** These absorb the traffic during the disruption. They're useful as context, but not needed for your claim.
-
-         For each **affected OD pair** (one with at least one group-1 path), follow the **total share of the OD pair's demand on its group-1 paths** over the episodes. Take the total for the group, not path by path: if traffic moves from one used disrupted path to another, it's still "on disrupted paths", and the total handles that correctly.
-
-         From that curve, compute the same two numbers as for plot 1:
-
-         - **Recovery ratio:** group-1 share after restoration ÷ group-1 share before the disruption. For example, 0.5 means half of the previous use has returned; 0 means none.
-         - **Adaptation time:** episodes after the disruption starts until the group-1 share falls below 10% of its pre-disruption level.
-## RQ5 (LEARNING RATE)
-MECHANISM
-   1. **Claim**: Lower learning rates more people on the shortest paths.
-   2. - Im also thinking that another claim i made is that with lower learning rate more people locked in on the shortest path. so maybe i could check the share of people on the shortest path for the last episode 
-
-## RQ6 (RISK AVERSION)
+## RQ6 and RQ7(RISK AVERSION and WAITING-TIME AVERSION)
 SECOND PLOT
    1. **Claim**: Risk-sensitive populations generally do not converge towards DUE.
    2. **Quantitative metric**:
@@ -166,35 +136,3 @@ SECOND PLOT
 
       Only if they **disagree** would you need the averaged version, and then the disagreement is itself worth discussing.
 
-## RQ7 (WAITING-TIME AVERSION)
-Exactly the same as RQ6, but instead of travel-time variability here they are taking into account time being stopped.
-
-## RQ8 (NONLINEAR RESPONSE)
-FIRST PLOT 
-   1. It is an explanatory plot, that illustrates how the mechanism works, and it doesnt need a quantitative metric.
-
-SECOND PLOT
-   1. **Claim**: R-gaps are higher, for higher memory and tau threshold.
-   2. **Quantitative metric**: Percentage of runs that reach DUE.
-
-THIRD PLOT
-   1. **Claim**: The higher the memory and the tau threshold, the less concentrated it is the probability distribution of the agents.
-   2. **Quantitative metric**: Agent-level entropy-based measure (nº effective routes).
-
-   3. **Claim**: Higher memory and higher tau threshold lead to less route-choice updates. The underlying mechanisms are that higher memory leads to smaller relative margins and that smaller updates, and that higher threshold leads to bigger tau threshold, and hence smaller updates.
-      - **Higher τ:** the bar is higher, so the update rate drops (mechanism 1).
-      - **Higher memory:** margins are smaller, so fewer exceed τ and the update rate drops (mechanism 2).
-   4. **Quantitative metric**: Update rate metric averaged over all agents, and so we get one value per run.
-   $$\text{update rate} = \frac{\text{agent-episodes where } |\text{relative margin}| > \tau}{\text{all agent-episodes}}$$
-
-
-   Show it as a small **τ × memory grid** (a heatmap or a table, one cell per combination, median over seeds). If the update rate falls towards the corner of high τ and high memory, and the R-gap rises in the same corner, the chain is visible in two side-by-side panels.
-
-   5. **Claim**: Higher memory leads to smaller relative margins
-   6. **Quantitative metric**: Distribution of margins using KDE. Plot the KDE of the relative margins for each memory level, with vertical lines at the tau values. 
-   With higher memory, the density is more concentrated near 0 (perceptions are smoothed so margins are smaller).
-      The area of the density to the right of the tau line is exactly the update rate for that combination. 
-      This single figure explains both mechanisms at once. Memory moves curve left, and tau moves the line right
-
-# Discarded ideas
-- Nº effective routes plot with baseline configuration. It adds no value, is expected. It has value when I did this plot for different hyperparameter values, and i showed the effect of the parameters in the route concentration. But if I do it for baseline configuration, just to show that nº eff routes reduces over time as agents learn, thats kind of expected.

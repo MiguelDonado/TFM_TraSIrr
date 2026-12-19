@@ -8,6 +8,7 @@
 # Sections
 # --------
 # statistics  — episode-level aggregates from statistics.xml
+# summary     — state of the whole network per second from summary.xml
 # vehroute    — per-vehicle, per-edge exit times from vehroute.xml
 # tripsinfo   — per-vehicle trip summary from tripsinfo.xml
 # edgedata    — per-edge density from edgedata.xml 
@@ -19,6 +20,13 @@ metrics:
     mean_speed: "//vehicleTripStatistics/@speed"
     mean_time_loss: "//vehicleTripStatistics/@timeLoss"
     total_travel_time: "//vehicleTripStatistics/@totalTravelTime"
+  summary:
+    time: "//step/@time"
+    running: "//step/@running"
+    halting: "//step/@halting"
+    mean_speed: "//step/@meanSpeed"
+    waiting: "//step/@waiting"
+    teleports: "//step/@teleports"
   vehroute:
     vehicles: "//vehicle/@id"
     routes: "//vehicle/route/@edges"

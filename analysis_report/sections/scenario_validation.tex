@@ -1,0 +1,181 @@
+\section{Scenario validation}
+\label{sec:scenario-validation}
+
+\textbf{Question.} Is the scenario (network and demand) an interesting and non-trivial
+learning problem? In particular, how does congestion evolve over the hour of simulation, and
+does it build up from a certain demand level?
+
+The demand has to be in between two extremes:
+\begin{itemize}
+  \item \textbf{High enough that drivers affect each other:} the travel time of a route has to
+    depend on how many other drivers choose it.
+  \item \textbf{Not so high that the simulation collapses:} in the first episodes the agents
+    have not learned yet and choose their routes at random. The traffic simulator has to be able 
+    to perform the simulations without crashing under this inefficient route choice strategy.
+\end{itemize}
+
+The second point matters because \textbf{the same demand can produce very different levels of
+congestion, depending on how drivers choose their routes}.
+
+\subsection{Setup}
+
+\begin{itemize}
+  \item \textbf{Demand levels:} the three congestion regimes used in the other studies (near
+    free-flow: 1300 agents, moderate: 1550, high: 2000).
+  \item \textbf{Episodes:} the first one, where routes are chosen at random, and the last
+    one, where the agents have already learned their policies usign the given RL algorithm.
+  \item \textbf{Departures:} spread evenly over the simulation, which consists of a warm-up of
+    5 minutes (the network starts empty) followed by one hour. The plots stop when the
+    departures end (minute 65), because afterwards the network just empties.
+\end{itemize}
+
+Even departures do not imply a constant number of vehicles in the network. It depends on
+whether the demand exceeds the capacity of the roads. If it does not, vehicles leave as fast
+as they enter, and the number stays roughly constant. If it does, at least on some roads,
+queues grow for as long as the departures continue, they block the roads behind them, and
+congestion propagates over time.
+
+\subsection{Attributes}
+\label{sec:sv-attributes}
+
+SUMO reports the state of the whole network at every second. We look at five attributes:
+\begin{itemize}
+  \item \textbf{Vehicles in the network:} vehicles that have departed and not yet arrived.
+  \item \textbf{Halting vehicles:} vehicles that are (almost) stopped. It is the most direct
+    signal of congestion, as it measures the vehicles that are queuing.
+  \item \textbf{Mean speed:} average speed of the vehicles in the network.
+  \item \textbf{Waiting vehicles:} vehicles that should have departed, but do not fit in
+    their first edge. They are outside the network, so the attributes above do not count
+    them.
+  \item \textbf{Teleports:} vehicles that SUMO removes from a jam after being stuck for
+    300 seconds. It is cumulative, i.e.\ the total since the start of the simulation.
+\end{itemize}
+
+The first three tell whether congestion builds up: the number of vehicles (in the network or
+halting) would keep climbing until the departures end, and the mean speed would keep falling.
+If the network absorbs the demand, the lines stay flat.
+
+The last two tell whether the demand is too high. When the network collapses, many vehicles
+cannot enter it, and there is a huge number of teleports. The simulation is then no longer
+usable, for three reasons:
+\begin{itemize}
+  \item \textbf{Unrealistic travel times:} teleported vehicles do not drive their whole route.
+  \item \textbf{Unrealistic congestion:} teleported vehicles disappear from the jam, so the
+    vehicles behind them face less congestion than they would in reality.
+  \item \textbf{Simulation time:} simulating a single episode takes around 10 times longer.
+\end{itemize}
+
+These attributes describe the network as a whole. They do not show whether congestion moves
+from one area to another.
+
+\subsection{How to read the plots}
+
+\paragraph{Averages per minute.} SUMO reports the attributes at every second
+(Section~\ref{sec:sv-attributes}), but the raw values are noisy and full of short spikes.
+Therefore, we first average them over each minute, and each point in the plots is one of
+these averages. A 5-second spike is not real congestion, whereas a minute with a high average
+is. Teleports are the exception: since they are cumulative, each point is simply the maximum
+over that minute data.
+
+\paragraph{Rows and columns.} The top row shows one random seed, i.e.\ what a real
+simulation looks like. The bottom row shows the median over all seeds, i.e.\ the general
+pattern. The median is computed separately for each minute, so it does not correspond to any
+particular simulation. The columns are the first and the last episode.
+
+\paragraph{Range of the y-axis.} With an automatic y-axis, the range might be so small that
+a tiny change of one or two vehicles looks like a big spike. Therefore, we set it ourselves. It
+always starts at 0, and its maximum depends on the attribute:
+\begin{itemize}
+  \item \textbf{Counts} (vehicles in the network, halting, waiting) \textbf{and cumulative
+    counts} (teleports):
+    \begin{equation}
+      y_{\max} = \max\left(0.025 \cdot N_{\max},\; \max_i\, y_i\right)
+      \label{eq:sv-ymax}
+    \end{equation}
+    where $N_{\max}$ is the highest demand (2000 agents, so the first term is 50 vehicles)
+    and $y_i$ are all the values shown in the plot. In other words, the axis covers at least
+    2.5\% of the highest demand, and more only if the data needs it.
+  \item \textbf{Mean speed:} it has a known limit, so the maximum is the highest speed limit
+    in the network (13.89~m/s, i.e.\ 50~km/h).
+\end{itemize}
+The range is the same in all the panels of a plot, so they can be compared directly.
+
+\subsection{Does congestion build up over the hour?}
+
+% Plots: r/scenario_validation/scenario_validation.qmd
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot1_running.png}
+  \caption{Vehicles in the network over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-running}
+\end{figure}
+
+After the warm-up, the number of vehicles in the network goes up and down, but it has no
+upward trend in any congestion regime (Figure~\ref{fig:sv-running}). A higher demand moves
+the line up, but it does not make it climb. This holds even in the first episode, with random
+routes.
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot2_halting.png}
+  \caption{Halting vehicles over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-halting}
+\end{figure}
+
+The halting vehicles show the same pattern (Figure~\ref{fig:sv-halting}). In the
+representative seed, with high congestion and random routes, queues do form at some moments.
+The first one dissolves after a few minutes. The last one appears just before the departures
+end, so the plot does not show how it evolves. It is not visible in the median, so it is not
+the general pattern.
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot3_mean_speed.png}
+  \caption{Mean speed in the network over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-speed}
+\end{figure}
+
+The mean speed does not decrease over the hour either (Figure~\ref{fig:sv-speed}). It only
+drops temporarily, at the same moments as the queues above.
+
+In the three plots, the last episode is better than the first one: there are fewer vehicles in
+the network, fewer of them are halting, and they drive faster. The difference is largest with
+high congestion. The demand is exactly the same in both episodes, so the difference comes only
+from the route choice: it does matter in this scenario, and the agents learn to use the network
+better.
+
+\subsection{Is the demand too high?}
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot4_waiting.png}
+  \caption{Vehicles waiting to enter the network over time, by congestion regime (number of
+    agents in parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-waiting}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot5_teleports.png}
+  \caption{Cumulative teleports over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-teleports}
+\end{figure}
+
+No. Only a few vehicles wait to enter the network, and they do not accumulate
+(Figure~\ref{fig:sv-waiting}). There are no teleports in any congestion regime, neither with
+random nor with learned routes (Figure~\ref{fig:sv-teleports}; the lines overlap at 0).
+
+\subsection{Conclusion}
+
+The scenario is therefore not trivial in terms of routes, since learning reduces congestion,
+but it is undemanding in terms of time: the agents do not face a congestion that propagates
+and changes throughout the hour. There is room to make it harder, in two ways:
+\begin{itemize}
+  \item \textbf{A higher demand}, until the number of vehicles in the network starts to climb.
+  \item \textbf{A departure peak}, instead of departures spread evenly over the hour, so that
+    queues build up during the peak and dissolve afterwards.
+\end{itemize}

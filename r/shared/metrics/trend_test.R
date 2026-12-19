@@ -60,9 +60,9 @@ spearman_per_seed <- function(run_df, param, value, group_vars = character()) {
 # own difficulty), recompute the statistic, and repeat n_perm times. This gives
 # the statistics we would see by chance alone.
 #
-# p-value (one-sided, in the direction of the claim): share of shuffles whose
-# statistic is at least as extreme as the observed one (as high for
-# "increasing", as low for "decreasing"). The +1 counts the observed
+# p-value: share of shuffles whose statistic is at least as extreme as the
+# observed one (as high for "increasing", as low for "decreasing", as far from
+# 0 on either side for "two-sided"). The +1 counts the observed
 # arrangement itself as one possible shuffle, so p is never exactly 0.
 #
 # run_df:     one row per run, with columns seed, the parameter and the value
@@ -71,7 +71,9 @@ spearman_per_seed <- function(run_df, param, value, group_vars = character()) {
 # group_vars: columns to run the test by, e.g. "congestion_regime"
 #             (at least one is needed, for the join in step 3)
 # direction:  "increasing" (claim: value rises with the parameter) or
-#             "decreasing" (claim: value falls with the parameter)
+#             "decreasing" (claim: value falls with the parameter) or
+#             "two-sided" (claim: the parameter has an effect, in either
+#             direction; the sign of observed_mean_rho tells which one)
 # n_perm:     number of shuffles (1000 takes around 10s per group). The smallest
 #             possible p-value is 1 / (n_perm + 1), ~0.001 with 1000. If a
 #             p-value lands near 0.05, re-run it with 10000 for more precision.
@@ -83,6 +85,9 @@ spearman_per_seed <- function(run_df, param, value, group_vars = character()) {
 spearman_permutation_test <- function(run_df, param, value, group_vars,
                                       direction = "increasing",
                                       n_perm = 1000, rng_seed = 123) {
+  # Stop if direction is misspelled
+  stopifnot(direction %in% c("increasing", "decreasing", "two-sided"))
+
   # 1. Observed statistic: mean over seeds of the within-seed Spearman
   observed <- run_df |>
     spearman_per_seed(param = {{ param }}, value = {{ value }}, group_vars = group_vars) |>
@@ -111,8 +116,11 @@ spearman_permutation_test <- function(run_df, param, value, group_vars,
       n_perm            = n(),
       n_as_extreme      = if (direction == "increasing") {
                             sum(shuffled_mean_rho >= observed_mean_rho)
-                          } else {
+                          } else if (direction == "decreasing") {
                             sum(shuffled_mean_rho <= observed_mean_rho)
+                          } else {
+                            # two-sided: ignore the sign, only the strength counts
+                            sum(abs(shuffled_mean_rho) >= abs(observed_mean_rho))
                           },
       p_value           = (n_as_extreme + 1) / (n_perm + 1),
       .by = all_of(group_vars)
