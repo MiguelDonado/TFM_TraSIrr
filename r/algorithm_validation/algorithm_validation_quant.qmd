@@ -1,0 +1,131 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Algorithm validation:** Is the learning algorithm (Bush-Mosteller) working, i.e. do the
+drivers gain time as they learn?
+
+**Quantitative analysis**
+1. Travel time gain: how much the mean travel time improves (in seconds and in %).
+
+**Data**: One run (run_id) = one simulation = one seed x congestion regime.
+
+**Grouping variables**: Congestion regime
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","algorithm_validation","figures")
+out <- list(
+  table1 = list(path = file.path(fig_dir, "quant1_travel_time_gain.txt")),
+  # Same table in LaTeX, included by analysis_report/sections/algorithm_validation.tex
+  latex_table1 = list(path = file.path(fig_dir, "quant1_travel_time_gain.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("algorithm_validation")
+```
+
+```{r}
+#| label: quant1_travel_time_gain_seeds
+
+# Claim: the drivers reduce their travel time as they learn.
+# Step 1: gain of each seed, from before learning (warm-up episodes, random routes) to
+# after learning (last 10 episodes).
+# gain > 0: the drivers reduce its travel time after learning (on average).
+# Grouping:
+#   Input (statistics): 1 row per run_id x episode
+#   1. by run_id:       mean travel time before and after learning, and their difference
+#                       -> 1 row per run
+n_last_episodes <- 10
+
+travel_time_gain_seeds <- data$statistics |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    warm_up = as.numeric(warm_up)
+  ) |>
+  summarise(
+    before = mean(mean_travel_time[episode <= warm_up]),
+    after  = mean(mean_travel_time[episode > max(episode) - n_last_episodes]),
+    .by = c(run_id, seed, congestion_regime)
+  ) |>
+  mutate(
+    gain     = before - after,
+    gain_pct = 100 * gain / before
+  )
+
+travel_time_gain_seeds
+```
+
+```{r}
+#| label: quant1_travel_time_gain_summary
+
+# Step 2: mean over the seeds. The % is computed per seed first and then averaged, so it
+# can differ slightly from the % computed with the mean times of the table.
+# Grouping:
+#   Input (travel_time_gain_seeds): 1 row per run
+#   1. by congestion_regime:        mean over runs -> 1 row per regime
+travel_time_gain <- travel_time_gain_seeds |>
+  summarise(
+    n_seeds = n(),
+    across(c(before, after, gain, gain_pct), mean),
+    .by = congestion_regime
+  ) |>
+  arrange(congestion_regime)
+
+travel_time_gain
+write.table(travel_time_gain, file = out$table1$path)
+
+# LaTeX version
+travel_time_gain |>
+  select(
+    "Congestion regime"    = congestion_regime,
+    "Seeds"                = n_seeds,
+    "Before learning (s)"  = before,
+    "After learning (s)"   = after,
+    "Gain (s)"             = gain,
+    "Gain (\\%)"           = gain_pct
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 1, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_table1$path)
+```

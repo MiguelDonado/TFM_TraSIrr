@@ -1,0 +1,8 @@
+# Data pulled from MLflow for algorithm_validation (do the agents learn?).
+# Used by: python scripts/run_analysis.py algorithm_validation
+# It has no simulations of its own: it reads the runs of the rational study.
+source: rational
+params: [seed, n_agents, warm_up]
+artifacts:
+  # averages over all the vehicles, one row per episode (e.g. mean travel time)
+  statistics: processed/statistics.parquet

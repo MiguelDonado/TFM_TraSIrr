@@ -11,7 +11,7 @@
 - Go over things that i had written down for today meeting.
 - Aplicar los conceptos matematicas que vi en el master
 - Average over 1-minute windows: a 5-second spike is not congestion, a minute with a high average is. relevant explanation for the average
-
+- The heatmap 2b 2c in rational study could also be pretty interesting, in case I were analyzing the waiting time aversion, and in particular, i could check that for higher waiting time aversion, less halting.
 - Al drivers improve their mean travel time over time?. I mean i have checked for the aggregated mean travel times improves, but it could also be helpful to know if all drivers improve individually
 - Old numbers in src/ comments, mainly in bush_mosteller.py, factory.py and config.py. Iván's branch changes those files, so I'd wait until it's merged. (this is related to the renaming of the research questions)
 1. Databricks (managed MLFlow solution). With Databricks free edition is more than enough. Artifact storage would have to go on AWS S3 bucket. (very cheap 1-2€ month). Metadata DB goes in Databricks.
