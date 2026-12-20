@@ -35,16 +35,6 @@
              - high physical overlap <- high travel time distribution overlap (it doesnt work on the other direction). Cuz two parallel routes no physical overlap but no tt overlap
          - We can not only draw the distribution, but also color the points that underlie those distributions by episode group. First, we group the episodes (intervals of 20 episodes...), and then we color by which episode group the point belongs to. I think they want to do this, to see if they are correlated.
          - We could also obtain a summary metric per plot. It will be in the quantitative analysis section. 
-
-- **Question**: Gain insights about how congestion evolves over the 1 hour. 
-- **Additional info**: Right now, departures are spread evenly over the hour. That does not directly imply the number of vehicles in the network has to stay constant all over the hour, cuz congestion propagates over time. The vehicle count stays constant cuz vehicles are leaving as fast as they enter. Queues do not grow over time and congestion does not propagate over time.
-- **Approaches**:
-    1. **Heatmap**: Heatmap with episodes on the x-axis, with interval groups on the y-axis and the value for the cells some of the following options:
-       - nºvehicles in the network
-       - mean speed
-       - halting (stopped) vehicles.
-    Interpretation: The nº vehicles/mean speed/halting should get worse over time interval, and improve over episodes.  
-
 - **Question**: Gain insights about spatial congestion.
 - **Approaches**:
     1. **Speed-ratio map by at a few moments, or averaged over some small intervals** 
@@ -58,14 +48,6 @@
          - A negative point of the Mari Paz plot, is that it is not saying anything about the flow/share. So, we will use the cost plot and a share plot. So, what should happen is that if the cost of a route increases, right after its share should decrease. I mean it is not extremely relevant cuz she only wants to show that equilibrium all used routes have equal cost, but I believe adding the share could also be relevant, cuz the other way we are losing some information, for example if one route only 2 drivers, and another 100 drivers, I could also gain the intuition, that the route with 100 drivers allows to allocate more drivers and still being attractive.
      - Use experienced travel times for the plot. Computing it from the avg link travel time maybe could work, but im not sure, and just for simplicity I do it the other way. Unused paths at a given moment should not appear in the cost panel.
 ### Thesis Miguel Angel RQs
-- **Improvements**: 
-  - The heatmap in RQ1 PLOT 2 it is not very interesting. They prefer to look at the **nºvehicles in the network, or the mean speed, or the halting (stopped) vehicles**. Intuition is that because all intervals improve its R-gap at the same time, the nº of vehicles is the same across the intervals. This heatmaps could be useful, to evaluate some intuitive that may happen, and it is that the number of vehicles in the network could decrease over the episodes, cuz the agents have learned and they behave better.
-### Algorithm is working
-- **Question**: Check learning algorithm is working
-- **Approach**: 
-  1. Mean travel time per episode: How much drivers actually gained in seconds.
-
-
 ## Quantitative Analysis
 ### Scenario Validation
 - **Question**: Study if it is enough the introduced demand, and help calibrate how much demand to introduce.

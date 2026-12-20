@@ -21,6 +21,9 @@ package.
 **Qualitative analysis**
 1. Aggregate R-gap evolution (main convergence evidence).
 2. Heatmap R-gap by departure interval (all episodes)
+   - 2b, 2c. Same heatmap with the raw network state (running and halting vehicles): does
+     the R-gap improve at the same time in all the intervals because congestion does not
+     propagate over the hour?
 3. Violin plots OD-specific R-gap by Algorithm
 
 For more details, check the research questions document and the 
@@ -68,6 +71,8 @@ fig_dir <- here("r","rational","figures")
 out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),              width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_refined_rgap_heatmap.png"),        width = 12, height = 10),
+  plot2b = list(path = file.path(fig_dir, "plot2b_running_heatmap.png"),           width = 12, height = 10),
+  plot2c = list(path = file.path(fig_dir, "plot2c_halting_heatmap.png"),           width = 12, height = 10),
   plot3 = list(path = file.path(fig_dir, "plot3_od_rgap_worstcase.png"),           width = 12, height = 6),
   plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6)
 )
@@ -265,10 +270,108 @@ save_plot(out$plot2)
 ```
 
 ```{r}
+#| label: data_plot2b_2c
+
+# Same layout as plot 2 (same seeds, episodes and interval groups), but the value is the
+# raw state of the network instead of the R-gap.
+#
+# Difference with plot 2: the R-gap groups the drivers by their DEPARTURE time, while here
+# the value is the state of the network at that CLOCK time. A driver can depart in one
+# interval and meet the queue in the next one, so a bad R-gap can appear slightly earlier
+# than the halting vehicles that cause it.
+
+# Labels of the interval groups of plot 2 (10—19, 20—29, ...)
+interval_labels <- levels(refined_rgap_df_agg$interval_group)
+
+# Grouping:
+#   Input (summary):                        1 row per run_id x episode x second
+#   1. by seed, regime, episode and group:  mean over the seconds of the interval group
+#                                           -> 1 row per seed x regime x episode x group
+network_state_df <- data$summary |>
+  filter(seed %in% representative_seeds) |>
+  # Second of the simulation -> time interval (fixed_time_min: length of the interval)
+  mutate(time_interval = time %/% (as.numeric(fixed_time_min) * 60)) |>
+  # Only the intervals of plot 2: without the warm-up of the network, and without the
+  # end of the simulation, when there are no more departures and the network empties
+  filter(time_interval %in% unique(data$bm_refined_rgap$time_interval)) |>
+  # cocient: width of interval groups (how many intervals inside each interval group)
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds),
+    interval_group = factor(
+      time_interval %/% cocient,
+      levels = seq_along(interval_labels),
+      labels = interval_labels
+    )
+  ) |>
+  summarise(
+    running = mean(running),
+    halting = mean(halting),
+    .by = c(seed_fct, congestion_regime, episode, interval_group)
+  )
+```
+
+```{r}
+#| label: plot_function_2b_2c
+
+# attribute: the column of network_state_df to plot, unquoted, e.g. running
+plot_network_state <- function(attribute, title, fill_label) {
+  # The colours go from the lowest to the highest cell of the plot. Not from 0: there are
+  # always vehicles in the network
+  # Get range for the given attribute -> color limits
+  color_limits <- range(pull(network_state_df, {{ attribute }}))
+
+  ggplot(
+    data = network_state_df,
+    mapping = aes(x = episode, y = interval_group, fill = {{ attribute }})
+  ) +
+    scale_x_episode(max_episode, exploration_phase_floor, step = floor(max_episode / 40) * 10, min_gap = floor(max_episode / 40) * 10) +
+    geom_tile() +
+    scale_y_discrete(limits = rev) +
+    # Square-root colour scale: more colours for the small values and fewer for the large
+    # ones, so a few extreme cells don't hide the differences between the others
+    scale_fill_viridis_c(
+      limits = color_limits,
+      transform = "sqrt",
+      option = "C"
+    ) +
+    facet_grid(seed_fct ~ congestion_regime, scales = "free_x", space = "free_x") +
+    labs(
+      title = title,
+      # englue: like glue, but {{ attribute }} writes the name of the column (e.g. running)
+      subtitle = rlang::englue("Mean number of {{ attribute }} vehicles in each 10-interval group"),
+      x = "Episode",
+      y = "Time interval (group)",
+      fill = fill_label
+    ) +
+    geom_vline(xintercept = exploration_phase_floor, colour = "black", linewidth = 1.2) +
+    geom_vline(xintercept = exploration_phase_floor, colour = "white", linewidth = 0.5, linetype = "dotdash")
+}
+```
+
+```{r}
+#| label: plot2b
+
+plot_network_state(
+  running, "Vehicles in the network by time interval across episodes", "Vehicles in\nthe network"
+)
+save_plot(out$plot2b)
+```
+
+```{r}
+#| label: plot2c
+
+plot_network_state(
+  halting, "Halting vehicles by time interval across episodes", "Halting\nvehicles"
+)
+save_plot(out$plot2c)
+```
+
+```{r}
 #| label: data_plot3
 
-# Plot3: worst-case (90th percentile) OD-specific r-gap, one value per
-# algorithm x seed, computed across that seed's own final episode. 
+# Plot3: worst-case (maximum) OD-specific r-gap, one value per
+# algorithm x seed, computed across that seed's own final episode.
 
 rgap_od_df <- bind_rows(
   mutate(data$bm_rgap_by_od, algorithm = "BM"),

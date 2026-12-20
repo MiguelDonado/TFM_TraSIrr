@@ -47,6 +47,88 @@ Eq.~\ref{eq:pct-seeds}).
 
 \textbf{Missing:} Bayesian change-point model.
 
+\subsection{Network state by time interval}
+\label{sec:rational-network-state}
+
+In Figure~\ref{fig:rational-refined}, the R-gap decreases at roughly the same time in all the
+intervals. A possible explanation is that congestion does not propagate over the hour. The
+intervals then barely interact with each other, so the agents can learn their route choices in
+all of them at the same time.
+
+If congestion did propagate, the travel times of later vehicles would depend on the route choices
+of earlier ones. This would create a chain of dependencies: the best route for vehicle 1000 would
+depend on what the vehicles before it choose, so it could not be learned reliably until their
+choices had settled. We would then expect the R-gap to decrease first in the early intervals,
+where vehicles have fewer dependencies, and later in the following ones.
+
+To check whether congestion propagates, we draw the same heatmap with the raw state of the network
+instead of the R-gap: the vehicles in the network and the halting vehicles (defined in
+Section~\ref{sec:sv-attributes}).
+
+\textbf{Grouped by:} congestion regime, seed, episode and interval group. Each cell is the mean
+over all the seconds of its group.
+
+\paragraph{What we expect to see.}
+\begin{itemize}
+  \item \textbf{Over the episodes (left to right):} fewer vehicles, because the agents learn to
+    behave better. The demand is the same in every episode, so if there are fewer vehicles in
+    the network, it is because they finish their trips sooner.
+  \item \textbf{Over the hour (top to bottom):} in an interesting scenario, more vehicles,
+    because congestion propagates over time. If it does not propagate, the number of vehicles is
+    similar in all the intervals, because the departures are spread evenly over the hour.
+\end{itemize}
+
+\paragraph{Same interval groups as the R-gap heatmap.} The R-gap is computed per interval, but
+SUMO reports the state of the network per second. To use the same y-axis, we convert the seconds
+in two steps, both with an integer division:
+\begin{enumerate}
+  \item \textbf{Second to interval:} divide by the length of an interval (30 seconds). For
+    example, second 315 belongs to interval 10.
+  \item \textbf{Interval to group:} divide by the number of intervals in each group (10).
+    Intervals 10 to 19 form the first group, 20 to 29 the second one, and so on. Each group
+    covers 5 minutes.
+\end{enumerate}
+There is one difference between the heatmaps. The R-gap groups the drivers by their departure
+time, whereas here the rows are the time in the simulation. A driver can depart in one group and
+meet the queue in the next one, so a high R-gap can appear one row before the queue that causes
+it.
+
+\paragraph{Square-root colour scale.} A few cells have extreme values: 95\% of the cells have
+fewer than 10 halting vehicles, but the maximum is 77. With a linear scale, most of the colours
+would be reserved for intermediate values that almost never happen, and nearly all the cells
+would share a small part of the palette. The square root gives more colours to the low values, so
+the differences between them are easier to see.
+
+% Plots: r/rational/rational.qmd
+\begin{figure}[H]
+  \centering
+  \plot{rational}{plot2b_running_heatmap.png}
+  \caption{Vehicles in the network by time interval across episodes, for three representative
+    seeds (rows) and congestion regimes (columns). Each cell is the mean over a group of 10
+    intervals (5 minutes). Square-root colour scale.}
+  \label{fig:rational-running}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \plot{rational}{plot2c_halting_heatmap.png}
+  \caption{Halting vehicles by time interval across episodes, for three representative seeds
+    (rows) and congestion regimes (columns). Each cell is the mean over a group of 10 intervals
+    (5 minutes). Square-root colour scale.}
+  \label{fig:rational-halting}
+\end{figure}
+
+\paragraph{Are these heatmaps worth a figure?} In this scenario, not really. In general, the number
+of vehicles does not grow over the hour, so congestion does not propagate, as we suspected
+(Figures~\ref{fig:rational-running} and~\ref{fig:rational-halting}). Most panels are almost
+uniform, which tells us that the scenario is not complex enough, but nine panels are too much to
+say only that. In a complex scenario they would be worth it, for two reasons:
+\begin{itemize}
+  \item \textbf{Over the interval groups}, they would show how congestion propagates over the hour.
+  \item \textbf{Over the episodes}, they would show how the agents learn to avoid the queues, with
+    fewer halting vehicles.
+\end{itemize}
+
 \subsection{Convergence by OD pair}
 
 \textbf{Grouped by:} congestion regime.

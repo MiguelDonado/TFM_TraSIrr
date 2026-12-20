@@ -1,0 +1,149 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Algorithm validation:** Is the learning algorithm (Bush-Mosteller) working, i.e. do the
+drivers reduce its travel time as they learn?
+
+**Qualitative analysis**
+1. Mean travel time per episode: how many seconds do the drivers gain (on average)?
+
+For more details, check the
+/home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","algorithm_validation","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_mean_travel_time.png"), width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("algorithm_validation")
+```
+
+```{r}
+#| label: representative_seeds
+
+# Same seeds, labels and colours as in rational.qmd
+representative_seeds <- pick_representative_seeds(data$statistics)
+labels_seeds <- paste0("S", seq_along(representative_seeds))
+
+color_lines <- c(
+  "S1" = "#bcb8b1",
+  "S2" = "#4A4844",
+  "S3" = "#11110F"
+  )
+```
+
+```{r}
+#| label: get_warm_up_period(exploration)
+
+exploration_phase_floor <- get_exploration_phase_floor(data$statistics)
+```
+
+```{r}
+#| label: data_plot1
+
+# If the algorithm works, the travel time drops once the agents start to learn.
+#
+# Mean and not median: the extreme values are real delays (drivers stuck in a queue), and
+# avoiding the queues is part of what the agents learn.
+#
+# One line per seed, not aggregated across seeds: the seeds finish at different episodes, so
+# in the last episodes the mean across seeds would be computed with fewer seeds.
+
+travel_time_df <- data$statistics |>
+  filter(seed %in% representative_seeds) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds)
+  )
+
+# Last episode of each seed (dot at the end of the line)
+plot1_annotation <- travel_time_df |>
+  group_by(seed, n_agents) |>
+  slice_max(episode, n = 1, with_ties = FALSE)
+```
+
+```{r}
+#| label: plot1
+
+ggplot(
+  data = travel_time_df,
+  mapping = aes(x = episode, y = mean_travel_time, color = seed_fct, group = seed_fct)
+) +
+  warm_up_region(exploration_phase_floor, label = TRUE, label_size = 4) +
+  geom_line() +
+  geom_point(data = plot1_annotation, size = 1.25) +
+  facet_grid(. ~ congestion_regime, scales = "free_x", space = "free_x") +
+  scale_color_manual(name = "Seed", values = color_lines) +
+  # Create intervals every 10 episodes
+  scale_x_continuous(breaks = scales::breaks_width(10)) +
+  scale_y_continuous(breaks = scales::breaks_width(10)) +
+  labs(
+    title = "Mean travel time across episodes",
+    subtitle = "Mean over all the drivers in each episode, for three random seeds (BM)",
+    x = "Episode",
+    y = "Mean travel time (s)"
+  ) +
+  theme(
+    panel.grid.major.y = element_line(
+      color = "#E7E5DB",
+      linewidth = 0.30
+    ),
+    panel.grid.minor.y = element_blank()
+  )
+
+save_plot(out$plot1)
+```
