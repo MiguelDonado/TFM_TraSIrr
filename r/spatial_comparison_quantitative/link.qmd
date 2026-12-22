@@ -1,0 +1,244 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "11/aug/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Spatial comparison, links (quantitative):** Quantitative comparison of link
+flows produced by Bush-Mosteller vs `duaIterate`, across memory levels.
+
+**Grouping variables:** Memory level. We don't group by congestion regime because
+this study only uses one: High (2000 agents).
+
+**Metrics used**
+GEH
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(patchwork)
+library(xml2)
+library(glue)
+library(gt)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Load final_path_flows() helper (path flows in the final episode of each run)
+source(file = here("r","shared","path_flows.R"))
+
+# Load link fit metrics (geh, GEH thresholds)
+source(file = here("r","shared","metrics","link_fit.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","spatial_comparison_quantitative","figures")
+out <- list(
+  quant1 = list(path = file.path(fig_dir, "link_quant1_geh_runs.txt")),
+  quant2 = list(path = file.path(fig_dir, "link_quant2_geh_median.txt")),
+  # Same tables in LaTeX, for analysis_report/
+  latex_quant1 = list(path = file.path(fig_dir, "link_quant1_geh_runs.tex")),
+  latex_quant2 = list(path = file.path(fig_dir, "link_quant2_geh_median.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("spatial_comparison_quantitative", files = c(
+  "od_routes_bm",
+  "od_routes_dua",
+  "flows_bm",
+  "flows_dua"
+))
+```
+
+```{r}
+#| label: link_flows_bm
+
+# Goal: path flows -> link flows (BM)
+#
+# Inputs:
+#   flows_bm:     1 row per run_id x episode x OD pair x path x time interval
+#   od_routes_bm: 1 row per run_id x OD pair x route x edge
+#
+# Each run_id is one simulation, with its own seed and memory_level.
+# So grouping by run_id already separates seeds and memory levels.
+#
+# Grouping (steps):
+#   1. by run_id, OD pair, path: final_path_flows() keeps the final episode and
+#                                sums over time intervals -> 1 row per path
+#   2. by run_id, edge:          sum over paths           -> 1 row per edge
+#
+# Paths are identified by OD pair + route_id: route_id restarts in each OD pair
+
+# ---- Path flows in the final episode (step 1) ----
+bm_flow_routes <- final_path_flows(data$flows_bm) |>
+  # Same column names as od_routes_bm, for the join
+  rename(dest = destination, route_id = path)
+
+# ---- Link flows (step 2) ----
+bm_edges_flows <- data$od_routes_bm |>
+  # Give every edge of a path the flow of that path
+  left_join(bm_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
+  # Paths nobody chose have no row in the flows table: their flow is 0
+  mutate(flow = coalesce(flow, 0)) |>
+  # An edge can be part of several paths: add up their flows
+  # (seed and memory_level are in .by only to keep the columns)
+  summarise(flow = sum(flow), .by = c(run_id, seed, memory_level, edge))
+```
+
+```{r}
+#| label: link_flows_dua
+
+# Goal: path flows -> link flows (duaIterate)
+#
+# Same steps as link_flows_bm. flows_dua only has one iteration per run, so
+# final_path_flows() just sums over time intervals
+
+# ---- Path flows (step 1) ----
+dua_flow_routes <- final_path_flows(data$flows_dua) |>
+  # Same column names as od_routes_dua, for the join
+  rename(dest = destination, route_id = path)
+
+# ---- Link flows (step 2) ----
+dua_edges_flows <- data$od_routes_dua |>
+  # Give every edge of a path the flow of that path
+  left_join(dua_flow_routes, by = c("run_id", "origin", "dest", "route_id")) |>
+  # Paths nobody chose have no row in the flows table: their flow is 0
+  mutate(flow = coalesce(flow, 0)) |>
+  # An edge can be part of several paths: add up their flows
+  summarise(flow = sum(flow), .by = c(run_id, seed, memory_level, edge))
+```
+
+```{r}
+#| label: link_flows_table
+
+# Goal: link_flows_bm & link_flows_dua -> link flows table
+#
+# Join by run_id, edge: each run's BM flows next to the same run's duaIterate flows
+#   -> 1 row per run_id x edge, with flow_BM and flow_DUE
+#
+# full_join: also keeps links that only one algorithm uses.
+# The other one has no row for that link, so its flow is set to 0
+edge_flows_table <- full_join(
+  bm_edges_flows,
+  dua_edges_flows,
+  by = c("run_id", "seed", "memory_level", "edge"),
+  suffix = c("_BM", "_DUE")
+) |>
+  mutate(
+    flow_BM = coalesce(flow_BM, 0),
+    flow_DUE = coalesce(flow_DUE, 0)
+  )
+```
+
+```{r}
+#| label: link_flow_geh_runs
+
+# Goal: link flows table -> how well BM's link flows match duaIterate's, per run
+#                           (geh fit)
+#
+# Grouping (inside geh_fit_runs):
+#   Input:         1 row per run_id x edge
+#   1. by run_id:  summarise its links -> 1 row per run
+#
+# At the end, each row has:
+#   n_links:               number of links used by BM or duaIterate
+#   pct_links_geh_below_5: % of those links with GEH < 5
+#   good_fit:              TRUE if that % is at least 85
+link_flow_geh_runs <- edge_flows_table |>
+  geh_fit_runs() |>
+  arrange(desc(memory_level), seed)
+
+write.table(link_flow_geh_runs, file = out$quant1$path)
+
+# LaTeX version: only the first 10 runs, as a sample (the .txt has all of them)
+link_flow_geh_runs |>
+  head(10) |>
+  mutate(good_fit = if_else(good_fit, "Yes", "No")) |>
+  select(
+    "Memory level"               = memory_level,
+    "Seed"                       = seed,
+    "Links"                      = n_links,
+    "Links with GEH $<$ 5 (\\%)" = pct_links_geh_below_5,
+    "Good fit"                   = good_fit
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE) |>
+  writeLines(out$latex_quant1$path)
+```
+
+```{r}
+#| label: link_flow_geh_median
+
+# Goal: geh fit per run -> geh fit per memory level
+#
+# Grouping:
+#   Input:               1 row per run_id
+#   1. by memory_level:  summarise its runs -> 1 row per memory level
+#
+# At the end, each row has:
+#   n_runs:                       number of runs
+#   n_good_fit:                   how many of those runs are a good fit
+#   median_pct_links_geh_below_5: % of links with GEH < 5 in the typical (median) run
+link_flow_geh_median <- link_flow_geh_runs |>
+  summarise(
+    n_runs                       = n(),
+    n_good_fit                   = sum(good_fit),
+    median_pct_links_geh_below_5 = median(pct_links_geh_below_5),
+    .by = memory_level
+  )
+
+write.table(link_flow_geh_median, file = out$quant2$path)
+
+# LaTeX version (linesep = "": no extra gap every 5 rows)
+link_flow_geh_median |>
+  select(
+    "Memory level"                      = memory_level,
+    "Runs"                              = n_runs,
+    "Runs with good fit"                = n_good_fit,
+    "Median links with GEH $<$ 5 (\\%)" = median_pct_links_geh_below_5
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant2$path)
+```
+

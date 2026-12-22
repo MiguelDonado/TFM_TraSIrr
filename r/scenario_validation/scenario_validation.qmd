@@ -1,0 +1,326 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "19/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Scenario validation:** Is the scenario (network + demand) an interesting and
+non-trivial learning problem?
+
+**Question:** How does congestion evolve over the hour of simulation? Compare across
+demand levels
+
+Departures are spread evenly over the hour. 
+
+**Qualitative analysis**
+
+1. Vehicles in the network.
+2. Halting vehicles.
+3. Mean speed.
+4. Vehicles waiting to enter the network: is the demand too high?
+5. Teleports (cumulative): is the demand too high?
+
+All plots show one representative seed (what a real simulation looks like) and the median
+over all seeds (the general pattern).
+
+
+**Data**: One run (`run_id`) = one simulation = one seed x congestion regime.
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(xml2)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","scenario_validation","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_running.png"),    width = 12, height = 8),
+  plot2 = list(path = file.path(fig_dir, "plot2_halting.png"),    width = 12, height = 8),
+  plot3 = list(path = file.path(fig_dir, "plot3_mean_speed.png"), width = 12, height = 8),
+  plot4 = list(path = file.path(fig_dir, "plot4_waiting.png"),    width = 12, height = 8),
+  plot5 = list(path = file.path(fig_dir, "plot5_teleports.png"),  width = 12, height = 8)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("scenario_validation")
+```
+
+```{r}
+#| label: representative_seed
+
+representative_seed <- pick_representative_seeds(data$summary, n = 1)
+```
+
+```{r}
+#| label: time_limits
+
+# Minutes of the simulation where the warm-up of the network ends and where departures end.
+warm_up_min <- unique(as.numeric(data$summary$warm_up_time)) / 60
+end_min     <- unique(as.numeric(data$summary$end_time)) / 60
+```
+
+```{r}
+#| label: y_axis_ranges
+
+# We set the y-axis range ourselves. With an automatic y-axis the range might be small, and tiny changes would look like big spikes. 
+# The vaues are not hardcoded they are computed from the data and the network.
+
+# Minimum: always 0
+# Maximum: depends on the kind of variable: 
+# 1) Counts (running, halting...) and
+# 2) Cumulative counts (teleports):
+#    2.5% of the highest demand (e.g. 2000 agents -> 50), or the maximum value of the
+#    attribute if it is greater.
+# 3) Variables with a known limit (mean speed):
+#    that limit, i.e. the highest speed limit of any edge in the network.
+#
+# The range is the same in all the panels of a plot (seed/median, first/last episode),
+# so they can be compared.
+
+# values: all the values of the attribute shown in the plot, e.g. seed_and_median$running
+min_count_y_max <- 0.025 * max(as.numeric(data$summary$n_agents))
+count_y_max <- function(values) max(values, min_count_y_max)
+
+# Highest speed limit of the network (m/s)
+network_file <- list.files(
+  here("sumo", "net"),
+  pattern = paste0("^", unique(data$summary$network), "\\.xml$"),
+  recursive = TRUE, full.names = TRUE
+)
+speed_limits <- read_xml(network_file) |>
+  xml_find_all("//edge/lane") |>
+  xml_attr("speed") |>
+  as.numeric()
+speed_y_max <- max(speed_limits)
+```
+
+## Data manipulation
+
+```{r}
+#| label: summary_first_last
+
+# Keep the first episode (random routes) and the last one (learned routes),
+# and only while there are departures (afterwards the network just empties).
+#
+# Grouping:
+#   Input (summary):  1 row per run_id x episode x second
+#   1. by run_id:     keep the first and the last episode
+#                     -> 1 row per run_id x first/last episode x second
+summary_first_last <- data$summary |>
+  filter(episode == min(episode) | episode == max(episode), .by = run_id) |>
+  mutate(
+    episode_label = if_else(
+      episode == min(episode),
+      "First episode (random routes)",
+      "Last episode (learned routes)"
+    ),
+    .by = run_id
+  ) |>
+  filter(time < as.numeric(end_time)) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    # SUMO writes -1 when there are no vehicles in the network
+    # The NA values will be skipped in the minute average
+    mean_speed = na_if(mean_speed, -1)
+  )
+```
+
+```{r}
+#| label: per_window
+
+# Average over 1-minute windows: a 5-second spike is not congestion, a minute with
+# a high average is.
+window_s <- 60
+
+# Grouping:
+#   Input (summary_first_last):           1 row per run_id x first/last episode x second
+#   1. by run, episode and window:        mean over the seconds of the window
+#                                         -> 1 row per run_id x first/last episode x minute
+per_window <- summary_first_last |>
+  #  %/%: integer division
+  mutate(minute = (time %/% window_s)) |>
+  summarise(
+    running    = mean(running),
+    halting    = mean(halting),
+    mean_speed = mean(mean_speed, na.rm = TRUE),
+    waiting    = mean(waiting),
+    # Teleports are already cumulative, we will show the cumulative value in its plot
+    teleports  = max(teleports),
+    .by = c(run_id, seed, congestion_regime, episode_label, minute)
+  )
+```
+
+```{r}
+#| label: median_per_window
+
+# Grouping:
+#   Input (per_window):                   1 row per run_id x first/last episode x minute
+#   1. by regime, episode and window:     median over the seeds
+#                                         -> 1 row per regime x first/last episode x window
+median_per_window <- per_window |>
+  summarise(
+    # across(): Apply a function over multiple columns of the tibble
+    across(c(running, halting, mean_speed, waiting, teleports), median),
+    .by = c(congestion_regime, episode_label, minute)
+  )
+```
+
+```{r}
+#| label: seed_and_median
+
+# The representative seed and the median, one below the other, to plot them together
+seed_and_median <- bind_rows(
+  per_window |>
+    filter(seed == representative_seed) |>
+    mutate(row_label = paste("Seed", seed)),
+  median_per_window |>
+    mutate(row_label = "Median over seeds")
+) |>
+  # fct_inorder: the seed in the top row, the median in the bottom one
+  mutate(row_label = fct_inorder(row_label))
+```
+
+```{r}
+#| label: plot_functions
+
+# What all the plots share: one coloured line per congestion regime over time,
+# with the warm-up shaded.
+#
+# df:        seed_and_median
+# attribute: the column to plot, unquoted, e.g. running
+plot_over_time <- function(df, attribute) {
+  ggplot(df, aes(x = minute, y = {{ attribute }}, color = congestion_regime)) +
+    warm_up_region(warm_up_min) +
+    geom_line(linewidth = 0.7) +
+    scale_x_continuous(breaks = seq(0, end_min, by = 15)) +
+    # From light (low demand) to dark (high demand)
+    scale_color_manual(values = c("#AEBE91", "#748F70", "#141414")) +
+    labs(x = "Simulation time (minutes)", color = "Congestion regime") +
+    # Put the colors legend below the plot
+    theme(legend.position = "bottom")
+}
+
+# Rows: the representative seed and the median. Columns: first and last episode
+# y_max: maximum of the y-axis, the same in all panels
+plot_seed_and_median <- function(attribute, title, y_label, y_max,
+                                 subtitle = "1-minute averages") {
+  seed_and_median |>
+    plot_over_time({{ attribute }}) +
+    facet_grid(row_label ~ episode_label) +
+    coord_cartesian(ylim = c(0, y_max)) +
+    labs(title = title, subtitle = subtitle, y = y_label)
+}
+```
+
+## Does congestion build up over the hour?
+
+```{r}
+#| label: plot1
+
+plot_seed_and_median(
+  running, "Vehicles in the network over time", "Vehicles in the network",
+  y_max = count_y_max(seed_and_median$running)
+)
+save_plot(out$plot1)
+```
+
+```{r}
+#| label: plot2
+
+plot_seed_and_median(
+  halting, "Halting vehicles over time", "Halting vehicles",
+  y_max = count_y_max(seed_and_median$halting)
+)
+save_plot(out$plot2)
+```
+
+```{r}
+#| label: plot3
+
+plot_seed_and_median(
+  mean_speed, "Mean speed in the network over time", "Mean speed (m/s)",
+  y_max = speed_y_max
+)
+save_plot(out$plot3)
+```
+
+## Is the demand too high?
+
+If the demand is too high the network collapses: many vehicles cannot enter it (plot 4), there
+is a huge number of teleports (plot 5), and simulating one episode takes around 10 times longer.
+
+A huge number of teleports also makes the simulation unrealistic: the travel times are wrong
+(teleported vehicles do not drive their whole route), and teleported vehicles disappear from
+the jam, so the vehicles behind them face less congestion than they would in reality.
+
+```{r}
+#| label: plot4
+
+# waiting: vehicles that should have departed but do not fit in their first edge
+plot_seed_and_median(
+  waiting, "Vehicles waiting to enter the network over time", "Waiting vehicles",
+  y_max = count_y_max(seed_and_median$waiting)
+)
+save_plot(out$plot4)
+```
+
+```{r}
+#| label: plot5
+
+# teleports: vehicles removed from a jam after being stuck for too long (300s), cumulative
+# A huge number of teleports makes the simulation unrealistic:
+# - Travel times: teleported vehicles do not drive their whole route
+# - Congestion: teleported vehicles disappear from the jam, so the vehicles behind them
+#   face less congestion than they would in reality
+plot_seed_and_median(
+  teleports, "Teleports over time", "Teleports",
+  y_max = count_y_max(seed_and_median$teleports),
+  subtitle = "Cumulative since the start of the simulation"
+)
+save_plot(out$plot5)
+```

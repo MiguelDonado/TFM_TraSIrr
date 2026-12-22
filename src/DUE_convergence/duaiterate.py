@@ -109,6 +109,9 @@ def call_duaIterate():
         DUAITERATE_DUE_EXTRA.trips,
         "--last-step",
         str(config.duaIterate_max_iterations),
+        # Same maximum number of routes as BM (duaIterate's default is 5)
+        "--max-alternatives",
+        str(config.n_routes_per_OD),
         "sumo--step-length",
         str(config.duaIterate_step_length),
         "sumo--vehroute-output",
@@ -290,7 +293,9 @@ def _parse_routes(routes_file):
 
 
 def _get_unique_routes(routes):
-    unique_routes = [list(x) for x in set(tuple(inner) for inner in routes)]
+    # sorted(): a set has no fixed order, so without it the same route could get
+    # a different route_id in each run
+    unique_routes = [list(x) for x in sorted(set(tuple(inner) for inner in routes))]
     return unique_routes
 
 

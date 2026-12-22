@@ -175,7 +175,9 @@ def _fill_missing_travel_times(
     ###############
     # 1. Read edgedata parquet (density edges by intervals)
     df_density = pd.read_parquet(edgedata_file)
-    df_density = df_density.drop(columns=["entered"])
+    # Only the density is needed. Otherwise the other attributes (e.g. entered, speed) would end
+    # up in the link cost table
+    df_density = df_density[["episode", "interval", "edge", "density"]]
     df_density.rename(columns={"interval": "time_interval"}, inplace=True)
 
     # 2. Ensure full grid (edges,episode,intervals) (even edges with zero density appear)

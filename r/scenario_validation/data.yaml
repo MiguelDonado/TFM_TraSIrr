@@ -1,0 +1,7 @@
+# Data pulled from MLflow for scenario_validation (is the scenario a non-trivial learning problem?).
+# Used by: python scripts/run_analysis.py scenario_validation
+source: scenario_validation
+params: [seed, n_agents, warm_up_time, end_time, network]
+artifacts:
+  # state of the whole network at every second of every episode
+  summary: processed/summary.parquet

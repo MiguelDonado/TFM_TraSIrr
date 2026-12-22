@@ -44,5 +44,5 @@ class Simulator(ABC):
         """
         Input:  day just simulated
         Output: extra rows for analysis by name (SUMO: aggregated,
-                vehroute, trips_info, fcd, edgedata), or {} if none
+                summary, vehroute, trips_info, edgedata), or {} if none
         """

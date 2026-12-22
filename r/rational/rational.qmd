@@ -1,0 +1,623 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute: 
+  warning: false
+  message: false
+editor_options: 
+  chunk_output_type: console
+---
+
+**Rational agents:** Does Bush-Mosteller multi-agent RL converge to a Dynamic User Equilibrium
+(DUE) in a microscopic SUMO traffic simulation?
+
+Convergence is measured via three R-gap variants computed by the `DUE_convergence`
+package.
+
+**Qualitative analysis**
+1. Aggregate R-gap evolution (main convergence evidence).
+2. Heatmap R-gap by departure interval (all episodes)
+   - 2b, 2c. Same heatmap with the raw network state (running and halting vehicles): does
+     the R-gap improve at the same time in all the intervals because congestion does not
+     propagate over the hour?
+3. Violin plots OD-specific R-gap by Algorithm
+4. Travel time of the 3 most used routes of 2 OD pairs, across episodes (plot 5): 
+   We will mainly focus in the next two aspects:
+   - Last episodes: do the used routes end up with similar travel times (DUE)?
+   - Whole learning process: do the travel times of the routes change? If they were flat, the
+     drivers would not affect each other and the scenario would be trivial.
+
+For more details, check the research questions document and the 
+/home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
+
+
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(ggbeeswarm)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","rational","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution.png"),              width = 12, height = 6),
+  plot2 = list(path = file.path(fig_dir, "plot2_refined_rgap_heatmap.png"),        width = 12, height = 10),
+  plot2b = list(path = file.path(fig_dir, "plot2b_running_heatmap.png"),           width = 12, height = 10),
+  plot2c = list(path = file.path(fig_dir, "plot2c_halting_heatmap.png"),           width = 12, height = 10),
+  plot3 = list(path = file.path(fig_dir, "plot3_od_rgap_worstcase.png"),           width = 12, height = 6),
+  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6),
+  plot5 = list(path = file.path(fig_dir, "plot5_route_travel_times.png"),          width = 16, height = 13)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+
+```{r}
+#| label: data
+
+data <- load_rq_data("rational")
+```
+
+```{r}
+#| label: representative_seeds_spaghetti_plots
+
+representative_seeds <- pick_representative_seeds(data$bm_rgap)
+labels_seeds <- paste0("S", seq_along(representative_seeds))
+
+color_lines <- c(
+  "S1" = "#bcb8b1",  
+  "S2" = "#4A4844", 
+  "S3" = "#11110F"   
+  )  
+```
+
+```{r}
+#| label: get_warm_up_period(exploration)
+
+exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
+```
+
+```{r}
+#| label: data_plot1
+
+# Not aggregating mean +/- SD across seeds here: seeds finish training at very
+# different episode counts (e.g. High regime: some stop by episode ~22, one
+# runs to 129), so for a large share of each panel's episode range the "mean"
+# would silently collapse to a single seed's raw value (SD undefined). Each
+# seed's own trajectory is plotted instead - no cross-seed averaging, so no
+# misleading shrinking-N problem.
+
+rgap_df <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    ) |>
+  filter(
+    seed %in% representative_seeds
+  ) |> 
+  mutate(
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds)
+  )
+
+plot1_annotation <- rgap_df |> 
+  group_by(seed, n_agents) |> 
+  slice_max(episode, n = 1, with_ties = FALSE)
+```
+
+```{r}
+#| label: plot1
+
+ggplot(
+  data = rgap_df,
+  mapping = aes(x = episode, y = rgap, color = seed_fct, group = seed_fct)
+) +
+  warm_up_region(exploration_phase_floor, label = TRUE, label_size = 4) +
+  geom_hline(
+    yintercept = 5,
+    colour = "grey40",
+    linetype = "longdash",
+    linewidth = 0.5
+  ) +
+  geom_line() +
+  geom_point(data = plot1_annotation, size = 1.25) +
+  geom_hline(yintercept = 0, alpha = 0.6, linewidth = 0.7, color = "#7D7D7D") +
+  facet_grid(. ~ congestion_regime, scales = "free_x", space = "free_x") +
+  scale_color_manual(name = "Seed", values = color_lines) +
+  labs(
+    title = "R-gap evolution across episodes",
+    subtitle = "Training trajectories for three random seeds (BM)",
+    x = "Episode",
+    y = "R-gap (%)"
+  ) +
+  facetted_pos_scales(
+    x = list(
+      scale_x_continuous(breaks = scales::breaks_width(10)),
+      scale_x_continuous(breaks = scales::breaks_width(10)),
+      scale_x_continuous(breaks = scales::breaks_width(10))
+    )
+  ) +
+  scale_y_continuous(breaks = scales::breaks_width(5)) +
+  theme(
+    panel.grid.major.y = element_line(
+      color = "#E7E5DB",
+      linewidth = 0.30
+    ),
+    panel.grid.minor.y = element_blank()
+  )
+
+save_plot(out$plot1)
+```
+
+```{r}
+#| label: data_plot2
+
+# Not aggregating (mean) across seeds here, same reasoning as plot1: seeds
+# finish training at very different episode counts, so a per-episode mean
+# across seeds would silently collapse to a shrinking number of contributing
+# seeds. Each of the 3 representative seeds is plotted as its own heatmap
+# instead (rows), with congestion regime as columns - full seed set is still
+# used for any statistical summaries elsewhere, just not for this plot.
+#
+# duaIterate is excluded (as before): its refined R-gap was only ever
+# computed for the final iteration, not per-episode, so it has nothing to
+# show along an episode x-axis.
+
+refined_rgap_df <- data$bm_refined_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents)
+  ) |>
+  filter(
+    seed %in% representative_seeds
+  ) |>
+  mutate(
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds)
+  )
+
+cocient <- min(data$bm_refined_rgap$time_interval)
+
+refined_rgap_df_agg <- refined_rgap_df |> 
+  mutate(
+    interval_group = time_interval %/% cocient
+  ) |> 
+  mutate(
+    interval_group = factor(
+      interval_group,
+      levels = 1:max(interval_group),
+      labels = paste0(
+        seq(10, by = 10, length.out = max(interval_group)),
+        "—",
+        seq(19, by = 10, length.out = max(interval_group))
+      )
+      )
+  ) |> 
+  group_by(interval_group, seed_fct, congestion_regime, episode) |> 
+  summarise(median_refined_rgap=median(refined_rgap)) |> 
+  ungroup()
+
+refined_rgap_df_agg
+```
+
+```{r}
+#| label: plot2
+
+# Last episode shown on the x-axis (used by scale_x_episode())
+max_episode <- max(refined_rgap_df_agg$episode)
+
+upper_limit_color_scale <- quantile(refined_rgap_df_agg$median_refined_rgap, probs = c(0.95))
+
+ggplot(
+  data = refined_rgap_df_agg,
+  mapping = aes(x = episode, y = interval_group, fill = median_refined_rgap)
+) +
+  scale_x_episode(max_episode, exploration_phase_floor, step = floor(max_episode / 40) * 10, min_gap = floor(max_episode / 40) * 10) +
+  geom_tile() +
+  scale_y_discrete(limits = rev) +
+  scale_fill_viridis_c(
+    limits = c(0, upper_limit_color_scale),
+    oob = scales::squish,
+    option = "C"
+  ) +
+  facet_grid(seed_fct ~ congestion_regime, scales = "free_x", space = "free_x") +
+  labs(
+    title = "Refined R-gap by departure interval across episodes",
+    subtitle = "Departure intervals were aggregated into 10-interval groups \n(median refined R-gap per group).",
+    x = "Episode",
+    y = "Departure interval (group)",
+    fill = "Refined\nR-gap (%)"
+  ) + 
+  geom_vline(xintercept = exploration_phase_floor, colour = "black", linewidth = 1.2)   +
+  geom_vline(xintercept = exploration_phase_floor, colour = "white", linewidth = 0.5,  linetype = "dotdash") +
+  theme(
+    panel.grid.major.y = element_line(
+      color = "#E7E5DB",
+      linewidth = 0.30
+    ),
+    panel.grid.minor.y = element_blank()
+  )
+
+save_plot(out$plot2)
+```
+
+```{r}
+#| label: data_plot2b_2c
+
+# Same layout as plot 2 (same seeds, episodes and interval groups), but the value is the
+# raw state of the network instead of the R-gap.
+#
+# Difference with plot 2: the R-gap groups the drivers by their DEPARTURE time, while here
+# the value is the state of the network at that CLOCK time. A driver can depart in one
+# interval and meet the queue in the next one, so a bad R-gap can appear slightly earlier
+# than the halting vehicles that cause it.
+
+# Labels of the interval groups of plot 2 (10—19, 20—29, ...)
+interval_labels <- levels(refined_rgap_df_agg$interval_group)
+
+# Grouping:
+#   Input (summary):                        1 row per run_id x episode x second
+#   1. by seed, regime, episode and group:  mean over the seconds of the interval group
+#                                           -> 1 row per seed x regime x episode x group
+network_state_df <- data$summary |>
+  filter(seed %in% representative_seeds) |>
+  # Second of the simulation -> time interval (fixed_time_min: length of the interval)
+  mutate(time_interval = time %/% (as.numeric(fixed_time_min) * 60)) |>
+  # Only the intervals of plot 2: without the warm-up of the network, and without the
+  # end of the simulation, when there are no more departures and the network empties
+  filter(time_interval %in% unique(data$bm_refined_rgap$time_interval)) |>
+  # cocient: width of interval groups (how many intervals inside each interval group)
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    seed_fct = factor(seed, levels = representative_seeds, labels = labels_seeds),
+    interval_group = factor(
+      time_interval %/% cocient,
+      levels = seq_along(interval_labels),
+      labels = interval_labels
+    )
+  ) |>
+  summarise(
+    running = mean(running),
+    halting = mean(halting),
+    .by = c(seed_fct, congestion_regime, episode, interval_group)
+  )
+```
+
+```{r}
+#| label: plot_function_2b_2c
+
+# attribute: the column of network_state_df to plot, unquoted, e.g. running
+plot_network_state <- function(attribute, title, fill_label) {
+  # The colours go from the lowest to the highest cell of the plot. Not from 0: there are
+  # always vehicles in the network
+  # Get range for the given attribute -> color limits
+  color_limits <- range(pull(network_state_df, {{ attribute }}))
+
+  ggplot(
+    data = network_state_df,
+    mapping = aes(x = episode, y = interval_group, fill = {{ attribute }})
+  ) +
+    scale_x_episode(max_episode, exploration_phase_floor, step = floor(max_episode / 40) * 10, min_gap = floor(max_episode / 40) * 10) +
+    geom_tile() +
+    scale_y_discrete(limits = rev) +
+    # Square-root colour scale: more colours for the small values and fewer for the large
+    # ones, so a few extreme cells don't hide the differences between the others
+    scale_fill_viridis_c(
+      limits = color_limits,
+      transform = "sqrt",
+      option = "C"
+    ) +
+    facet_grid(seed_fct ~ congestion_regime, scales = "free_x", space = "free_x") +
+    labs(
+      title = title,
+      # englue: like glue, but {{ attribute }} writes the name of the column (e.g. running)
+      subtitle = rlang::englue("Mean number of {{ attribute }} vehicles in each 10-interval group"),
+      x = "Episode",
+      y = "Time interval (group)",
+      fill = fill_label
+    ) +
+    geom_vline(xintercept = exploration_phase_floor, colour = "black", linewidth = 1.2) +
+    geom_vline(xintercept = exploration_phase_floor, colour = "white", linewidth = 0.5, linetype = "dotdash")
+}
+```
+
+```{r}
+#| label: plot2b
+
+plot_network_state(
+  running, "Vehicles in the network by time interval across episodes", "Vehicles in\nthe network"
+)
+save_plot(out$plot2b)
+```
+
+```{r}
+#| label: plot2c
+
+plot_network_state(
+  halting, "Halting vehicles by time interval across episodes", "Halting\nvehicles"
+)
+save_plot(out$plot2c)
+```
+
+```{r}
+#| label: data_plot3
+
+# Plot3: worst-case (maximum) OD-specific r-gap, one value per
+# algorithm x seed, computed across that seed's own final episode.
+
+rgap_od_df <- bind_rows(
+  mutate(data$bm_rgap_by_od, algorithm = "BM"),
+  mutate(data$dua_rgap_by_od, algorithm = "duaIterate")
+) |>
+  mutate(congestion_regime = make_congestion_regime(n_agents))
+
+rgap_od_seed_summary <- rgap_od_df |>
+  group_by(algorithm, congestion_regime, n_agents, seed) |>
+  filter(episode == max(episode)) |>
+  summarise(
+    worst_case_rgap = max(rgap, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+```{r}
+#| label: data_plot4
+#| 
+rgap_od_df_plot4 <- rgap_od_df |>
+  select(-c(run_id, warm_up, n_agents)) |> 
+  filter(
+    seed %in% representative_seeds[1]
+  ) |> 
+  group_by(algorithm, congestion_regime, seed, origin, destination) |> 
+  slice_max(episode)
+
+demand_odt_df_plot4 <- data$demand_odt |> 
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+  ) |> 
+  select(-c(run_id, warm_up, n_agents)) |> 
+  group_by(
+    origin, destination, seed, congestion_regime
+  ) |> 
+  summarise(
+    demand = sum(count)
+  ) |> 
+  ungroup()
+
+# Add the demand for each OD pair
+rgap_od_df_plot4 <- rgap_od_df_plot4 |> 
+  left_join(
+    demand_odt_df_plot4,
+    by = c("origin", "destination", "seed", "congestion_regime")
+  )
+```
+
+
+```{r}
+#| label: plot4
+
+ggplot(
+  data = rgap_od_df_plot4,
+  mapping = aes(x = algorithm, y = rgap, fill = algorithm)
+) +
+  geom_violin(
+    trim = FALSE,
+    alpha = 0.7,
+    linewidth = 0.3
+  ) +
+  geom_boxplot(
+    width = 0.12,
+    fill = "white",
+    outlier.shape = NA,
+    linewidth = 0.3
+  ) +
+  ggbeeswarm::geom_quasirandom(
+  width = 0.15,
+  alpha = 0.3,
+  size = 0.6,
+  ) +
+  geom_hline(yintercept = 0, alpha = 0.75, linewidth = 0.7, color = "#7D7D7D") +
+  facet_grid(~ congestion_regime) +
+  labs(
+    x = NULL,
+    y = "OD-specific R-gap (%)",
+    title = "OD-specific R-gap by Algorithm",
+    subtitle = "Representative random seed; distributions computed from the final episodes."
+  ) +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(face = "bold"),
+    strip.text = element_text(
+      size = 11,
+      face = "bold"
+    )
+  ) +
+  scale_fill_manual(
+    values = c(
+      "BM" = "#9999a1",
+      "duaIterate" = "#e6e6e9"
+    )
+  ) +
+  scale_y_continuous(breaks = scales::breaks_width(10))
+
+save_plot(out$plot4)
+```
+
+<!-- The file refined_rgap_by_od is not needed to be analyzed. A plot using this file would not add anything new. -->
+
+# Evolution of paths over time
+```{r}
+#| label: drivers_plot5
+
+# Plot 5: one run (representative seed, highest demand) and its 2 OD pairs with the most
+# drivers.
+# Steps:
+#   1. Join rewards and actions -> travel time and route of each driver, in every episode
+#   2. Join agents_od           -> add its OD pair and departure time
+# Output: 1 row per episode and driver
+highest_demand <- max(as.numeric(data$agents_od$n_agents))
+
+# Data about the agents (od, departure time) for the selected run
+agents_od_run <- data$agents_od |>
+  filter(seed == representative_seeds[1], as.numeric(n_agents) == highest_demand)
+
+# 2 OD pairs with most drivers, with a letter (A = the one with the most drivers), so that
+# the routes of the 2 OD pairs have different names: route 0 of A is not route 0 of B
+top_od_pairs <- agents_od_run |>
+  count(origin, destination, sort = TRUE) |>
+  slice_head(n = 2) |>
+  mutate(od_id = c("A", "B"))
+
+drivers_df <- data$rewards |>
+  select(run_id, episode, agent_id, travel_time = reward) |>
+  inner_join(
+    select(data$actions, run_id, episode, agent_id, route = action),
+    by = c("run_id", "episode", "agent_id")
+  ) |>
+  inner_join(
+    select(agents_od_run, run_id, agent_id = id, origin, destination, departure_time, warm_up_time),
+    by = c("run_id", "agent_id")
+  ) |>
+  # Keeps only the drivers of the 2 OD pairs, and adds their letter
+  inner_join(select(top_od_pairs, origin, destination, od_id), by = c("origin", "destination"))
+```
+
+```{r}
+#| label: drivers_interval
+
+# Add the interval group that each driver belongs to
+# Interval groups cover a width of 15 minutes 
+drivers_with_int <- drivers_df |>
+  mutate(
+    od_pair = paste0(od_id, ": ", origin, " to ", destination),
+    route_label = paste0(od_id, route),
+    # Seconds since the end of the warm-up of the network
+    sec_since_warm_up_net = drivers_df$departure_time - as.numeric(drivers_df$warm_up_time),
+    interval_group = factor(
+      # Convert the seconds into interval of 15-minutes
+      sec_since_warm_up_net %/% (15 * 60),
+      levels = 0:3,
+      labels = c("Min 0-15", "Min 15-30", "Min 30-45", "Min 45-60")
+    )
+  )
+```
+
+```{r}
+#| label: most_used_routes
+
+# The 3 routes of each OD pair with the most drivers in the last episode (all time intervals), if they have at least
+# 5% of the drivers (this is for readability of the plot)
+# Output: 1 row per route. final_share: % of the drivers of the OD pair
+most_used_routes <- drivers_with_int |>
+  filter(episode == max(episode)) |>
+  count(od_pair, route) |>
+  mutate(final_share = 100 * n / sum(n), .by = od_pair) |>
+  slice_max(final_share, n = 3, with_ties = FALSE, by = od_pair) |>
+  filter(final_share >= 5)
+
+most_used_routes
+```
+
+```{r}
+#| label: lines_plot5
+
+# To make the plot readable: only the most used routes, and only the episodes with learning.
+# Grouping:
+#   Input (drivers_with_int):                 1 row per episode and driver
+#   1. by OD pair, interval, route, episode:   mean over the drivers
+routes_df <- drivers_with_int |>
+  semi_join(most_used_routes, by = c("od_pair", "route")) |>
+  filter(episode > exploration_phase_floor) |>
+  summarise(
+    travel_time = mean(travel_time),
+    .by = c(od_pair, interval_group, route, route_label, episode)
+  )
+```
+
+```{r}
+#| label: points_plot5
+# Share of each route in the last episode for each interval
+# Output: 1 row per OD pair, interval and route
+final_share_df <- drivers_with_int |>
+  filter(episode == max(episode)) |>
+  count(od_pair, interval_group, route, route_label) |>
+  mutate(share = 100 * n / sum(n), .by = c(od_pair, interval_group)) |>
+  # Add the travel time (height of the point). It also removes the routes not in the plot
+  inner_join(
+    filter(routes_df, episode == max(episode)),
+    by = c("od_pair", "interval_group", "route", "route_label")
+  )
+final_share_df
+```
+
+
+```{r}
+#| label: plot5
+
+ggplot(
+  data = routes_df,
+  mapping = aes(x = episode, y = travel_time, color = route_label)
+) +
+  geom_line(linewidth = 0.5) +
+  # Last episode: the bigger the point, the more drivers on the route
+  geom_point(data = final_share_df, mapping = aes(size = share), alpha = 0.7) +
+  scale_size_area(max_size = 10, breaks = c(10, 30, 90)) +
+  # Each OD pair has its own y scale, because their travel times are different. facet_grid()
+  # can't do it by column, so we use facet_grid2() (ggh4x), where each panel has its own scale
+  facet_grid2(interval_group ~ od_pair, scales = "free_y", independent = "y") +
+  # Same y scale in the 4 intervals of an OD pair, so they can be compared: invisible points
+  # with the data of all the intervals (without interval_group, they are added to every row)
+  geom_blank(data = select(routes_df, -interval_group)) +
+  scale_color_brewer(palette = "Dark2") +
+  labs(
+    title = "Travel time of the 3 most used routes across episodes",
+    subtitle = paste0(
+      "Since the learning starts. Only routes with a final share of at least 5%.\n",
+      "Route 0 (A0, B0): free-flow shortest path of each OD pair"
+    ),
+    x = "Episode",
+    y = "Mean travel time (s)",
+    color = "Route",
+    size = "Share of drivers in the last episode (%)"
+  ) +
+  theme(legend.position = "bottom")
+
+save_plot(out$plot5)
+```
+
+
+

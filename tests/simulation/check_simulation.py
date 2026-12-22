@@ -33,7 +33,8 @@ subprocess.run(
 )
 
 # 2. Get the results of the last episode
-last = pd.read_parquet(BM_DUE_PATHS.rgap).iloc[-1]
+# use_threads=False: pyarrow's threads sometimes crash Python when it exits (exit code 134)
+last = pd.read_parquet(BM_DUE_PATHS.rgap, use_threads=False).iloc[-1]
 episodes = int(last["episode"])
 rgap_pct = round(last["rgap"], 5)
 

@@ -1,0 +1,52 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Packages ----------
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}   % equations
+\usepackage{graphicx}          % images
+\usepackage{booktabs}          % clean tables
+\usepackage{float}             % [H]: keep figures and tables where they are written
+\usepackage{hyperref}          % clickable references (load last)
+
+% ---------- Figures ----------
+% \plot{study}{file.png}: inserts r/<study>/figures/<file.png> at full text
+% width. If the file has not been generated yet, it prints a box with its name
+% instead of breaking the build.
+\newcommand{\plot}[2]{%
+  \IfFileExists{../r/#1/figures/#2}%
+    {\includegraphics[width=\textwidth]{../r/#1/figures/#2}}%
+    {\fbox{Missing plot: \texttt{\detokenize{#1/figures/#2}}}}%
+}
+
+% ---------- Tables ----------
+% \tableinput{study}{file.tex}: same as \plot, but for a table written by R.
+\newcommand{\tableinput}[2]{%
+  \IfFileExists{../r/#1/figures/#2}%
+    {\input{../r/#1/figures/#2}}%
+    {\fbox{Missing table: \texttt{\detokenize{#1/figures/#2}}}}%
+}
+
+% ---------- Document ----------
+\title{Analysis report}
+\author{Miguel Angel Donado Fernandez}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\input{sections/introduction}
+\input{sections/scenario_validation}
+\input{sections/algorithm_validation}
+\input{sections/metrics}
+\input{sections/rational}
+\input{sections/spatial_comparison}
+\input{sections/learning_rate}
+\input{sections/memory_level}
+\input{sections/nonlinear_response}
+\input{sections/risk_aversion}
+\input{sections/waiting_time_aversion}
+\input{sections/disruption}
+
+\end{document}

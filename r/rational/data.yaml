@@ -1,0 +1,21 @@
+# Data pulled from MLflow for rational (does BM converge to DUE?).
+# Used by: python scripts/run_analysis.py rational
+source: rational
+params: [seed, n_agents, warm_up, warm_up_time, fixed_time_min]
+artifacts:
+  bm_rgap:          DUE/BM/R-gap/rgap.parquet
+  bm_rgap_by_od:    DUE/BM/R-gap/rgap_by_od.parquet
+  bm_refined_rgap:  DUE/BM/R-gap/refined_rgap.parquet
+  dua_rgap:         DUE/duaIterate/R-gap/rgap.parquet
+  dua_rgap_by_od:   DUE/duaIterate/R-gap/rgap_by_od.parquet
+  dua_refined_rgap: DUE/duaIterate/R-gap/refined_rgap.parquet
+  demand_odt:       DUE/generic/demand_odt.parquet
+  # state of the whole network at every second of every episode
+  summary:          processed/summary.parquet
+  ### For path costs analysis
+  # experienced travel time of each driver, in every episode
+  rewards:          experiences/rewards.parquet
+  # route chosen by each driver, in every episode
+  actions:          experiences/actions.parquet
+  # OD pair and departure time of each driver
+  agents_od:        environment/agents_od.parquet

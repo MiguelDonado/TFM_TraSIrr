@@ -1,0 +1,570 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute: 
+  warning: false
+  message: false
+editor_options: 
+  chunk_output_type: console
+---
+
+**Disruption:** Analyze whether the BM model is capable of
+  readapting and recovering the initial equilibrium traffic state after
+  a temporary degradation of link capacity
+  
+Convergence is measured via three R-gap variants computed by the `DUE_convergence`
+package: aggregated R-gap (overall convergence level), refined R-gap by departure
+interval (temporal heterogeneity), and OD-specific R-gap (spatial heterogeneity).
+BM is compared against `duaIterate` — SUMO's built-in DUE solver — as a sanity-check
+baseline.
+
+On this research question only the aggregated R-gap will be considered.
+
+**The plots to answer this question will be:**
+
+1. R-gap and Mean Travel Time evolution
+2. Flow on disrupted edge
+3. Path share evolution
+
+For more details, check the research questions document.
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(ggh4x)
+library(patchwork)
+library(xml2)
+library(glue)
+library(legendry)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","disruption","figures")
+out <- list(
+  plot3 = list(path = file.path(fig_dir, "plot3_flow_share_evolution_paths.png"), width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("disruption", files = c(
+  "flow_paths",
+  "bm_rgap",
+  "demand_odt",
+  "od_routes"
+))
+```
+
+```{r}
+#| label: get_warm_up_period(exploration)
+
+exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
+```
+
+```{r}
+#| label: data_plot3_prerequisites
+
+# Infer the degraded edges (with their NB/SB/EB/WB direction suffixes)
+# straight from the network files instead of hardcoding them: an edge
+# counts as degraded if its lane speed differs between the baseline
+# network and the one config.network_degraded was swapped in with.
+# Only the file name is taken from the data, the folder is always this one
+network_degraded_path <- here(
+  "experiments","disruption","net","templates",
+  basename(unique(data$bm_rgap$network_degraded))
+)
+stopifnot(length(network_degraded_path) == 1)
+network_normal_path <- file.path(dirname(network_degraded_path), "Normal_Sioux_Falls.net.xml")
+
+get_lane_speeds <- function(net_xml_path) {
+  # Read the XML file and find all <lane> elements
+  lanes <- xml_find_all(read_xml(net_xml_path), "//lane")
+  
+  # Extract the edge ID by removing the lane suffix (_0, _1, etc.)
+  edge_id <- sub("_[0-9]+$", "", xml_attr(lanes, "id"))
+  
+  # Extract lane speeds, convert them to numeric,
+  # and use edge IDs as the names of the vector
+  set_names(as.numeric(xml_attr(lanes, "speed")), edge_id)
+}
+
+normal_speeds <- get_lane_speeds(network_normal_path)
+degraded_speeds <- get_lane_speeds(network_degraded_path)
+degraded_edges <- names(degraded_speeds)[degraded_speeds != normal_speeds[names(degraded_speeds)]]
+```
+
+```{r}
+#| label: representative_memory_levels
+
+representative_memory_levels <- c("1", "0.1")
+representative_memory_levels_labels <- map_chr(representative_memory_levels, \(x) paste0("Memory = ", x))
+```
+
+```{r}
+#| label: data_plot3
+
+# 1. Choose a representative OD pair:
+# (i) it has relatively high travel demand
+# (ii) it possesses several feasible alternative routes
+# (iii) at least one of its frequently used routes traverses the disrupted edge while alternative routes bypass it.
+
+# # Things to take into account:
+# 1. OD matrix is different across congestion_regimes (keeping everything else constant)
+# 2. OD matrix is different across seeds (keeping everything else constant)
+
+###########################
+# Hence to choose our representative OD we have to pick:
+# #########################
+# 1. representative_seed
+set.seed(24)
+representative_seed <- sample(data$bm_rgap$seed, size = 1)
+# 2. representative_congestion
+representative_congestion <- 2000
+representative_congestion_label <- "High (2000)"
+# 3. Random memory level (OD matrix doesnt vary with the memory level)
+random_memory_level <- sample(unique(data$demand_odt$memory_level), size = 1)
+
+# We are gonna follow the criteria described above to choose a representative OD.
+# Hence we need three things:
+# 1. OD matrix (contains the demand on each OD for this seed and congestion)
+OD_matrix <- data$demand_odt |> 
+  filter(
+    seed == representative_seed, 
+    n_agents == representative_congestion,
+    memory_level == random_memory_level,
+  ) |> 
+  select(-c(run_id, warm_up, memory_level)) |> 
+  group_by(origin, destination, seed, n_agents) |> 
+  summarise(demand = sum(count)) |> 
+  ungroup() |> 
+  rename(
+    dest = destination
+  )
+
+# Check to ensure everything is ok
+if (representative_congestion==2000){
+  sum_demand <- sum(OD_matrix$demand)
+  if (sum_demand != 1847){
+    stop("Review the OD_matrix data wrangling")
+  }
+}
+
+# 2. OD_routes (available routes for each OD)
+OD_routes <- data$od_routes |> 
+  filter(
+    memory_level == random_memory_level,
+    seed == representative_seed, 
+    n_agents == representative_congestion
+  ) |> 
+  select(-c(run_id, seed, n_agents, warm_up, memory_level)) |> 
+  group_by(origin, dest)
+
+OD_routes_summary <- OD_routes |> 
+  summarise(
+    n_routes = n_distinct(route_id)
+  ) |> 
+  ungroup() 
+
+# 3. OD_routes_disrupted (which routes are disrupted and which unaffected for all the ODs)
+OD_routes_disrupted <- data$od_routes |> 
+  filter(
+    memory_level == random_memory_level,
+    seed == representative_seed, 
+    n_agents == representative_congestion
+  ) |> 
+  select(-c(run_id, seed, n_agents, warm_up, network_degraded, degradation_start_episode, degradation_end_episode, memory_level)) |> 
+  group_by(origin, dest, route_id) |> 
+  summarise(
+    disrupted = any(edge %in% degraded_edges)
+  ) |> 
+  ungroup() |> 
+  group_by(origin, dest) |> 
+  summarise(
+    n_disrupted_routes = sum(disrupted)
+  ) |> 
+  ungroup()
+
+representative_OD_df <- 
+  OD_matrix |> 
+  left_join(OD_routes_summary, by = c("origin", "dest")) |>
+  left_join(OD_routes_disrupted, by = c("origin", "dest")) |> 
+  select(-c("seed", "n_agents")) |> 
+  filter(n_routes > n_disrupted_routes) |> 
+  filter(n_disrupted_routes > 0) |> 
+  arrange(desc(demand), desc(n_routes), desc(n_disrupted_routes))
+```
+
+```{r}
+#| label: representative_od
+representative_OD <- representative_OD_df |> 
+  slice(5)
+```
+
+```{r}
+#| label: data_plot3_part_2
+# 2. Once the representative OD has been chosen, the next step is to check the paths 
+# for the OD and create a column that mark which paths are disrupted and which unaffected
+
+# OD_routes <- read_parquet("/home/miguel/6.Projects/Thesis/data/environment/od_routes.parquet")
+
+OD_routes_classified <- OD_routes |> 
+  filter(origin == representative_OD$origin, dest == representative_OD$dest) |> 
+  group_by(origin, dest, route_id) |> 
+  summarise(
+    disrupted = any(edge %in% degraded_edges)
+  ) |> 
+  ungroup()
+```
+
+```{r}
+#| label: data_plot3_part_3
+
+# 3. Compute the flow on each route of the representative OD per episode
+
+# Efficiently dealing with large dataframes
+
+# 1. Partition parquet file
+pq_path_flow_paths <- here("r/disruption/data/flow_paths_partitioned")
+
+# Make sure folder is empty before writing, so we have a clean slate,
+# and dont gets mixed with previous stuff
+if (dir.exists(pq_path_flow_paths)) {
+  unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)
+}
+
+dir.create(pq_path_flow_paths, recursive = TRUE)
+
+data$flow_paths |> 
+  group_by(path) |> 
+  write_dataset(path = pq_path_flow_paths, format = "parquet")
+
+# 2. List partitioned parquet files
+tibble(
+  files = list.files(pq_path_flow_paths, recursive = TRUE),
+  size_MB = file.size(file.path(pq_path_flow_paths, files)) / 1024^2
+)
+
+# 3. Use dplyr with arrow
+flow_paths_pq <- open_dataset(pq_path_flow_paths)
+query <- flow_paths_pq |> 
+  filter(
+    # Filter by the particular scenario
+    memory_level %in% representative_memory_levels,
+    seed == representative_seed, 
+    n_agents == representative_congestion,
+    # Filter by the particular OD
+    origin == representative_OD$origin,
+    destination == representative_OD$dest,
+  ) |> 
+  group_by(episode, path, memory_level) |> 
+  summarise(
+    flow = sum(count)
+  ) |> 
+  ungroup()
+
+flow_paths_df_query <- query |> collect()
+
+# Check: The sum of flows across paths for the particular OD for one episode should be equal to the demand on that OD
+check_demand_od_df <- flow_paths_df_query |> 
+  group_by(episode, memory_level) |> 
+  summarise(
+    demand = sum(flow)
+  ) |> ungroup()
+
+demand_od_sum_paths <- unique(check_demand_od_df$demand)
+demand_od <- representative_OD$demand
+
+if (demand_od != demand_od_sum_paths) {
+  stop("Something is wrong in the computation of path flows for the particular OD and scenario.")
+}
+```
+
+```{r}
+#| label: data_plot_3_part_4
+
+# 4. Transforming df 
+
+# a) Necessary stuff to convert path variable to factor
+path_levels <- as.character(sort(unique(flow_paths_df_query$path)))
+path_levels_labels <- as.character(sort(unique(flow_paths_df_query$path + 1)))
+
+# b) Prepare df to add information regarding route is disrupted or unaffected
+OD_routes_classified_transformed <- OD_routes_classified |> 
+  select(-c(origin, dest)) |> 
+  rename(path = route_id)
+
+flow_paths_df <- flow_paths_df_query |> 
+  left_join(OD_routes_classified_transformed, by = "path") |> 
+  mutate(
+    # 1. Convert to factors
+    congestion_regime = representative_congestion_label,
+    path = factor(
+      path, 
+      levels = path_levels,
+      labels = path_levels_labels
+    )
+  ) |> 
+    # 2. Compute flow in relative terms
+  mutate(
+    flow = flow / demand_od
+  ) |> 
+  mutate(
+    memory_level_fct = factor(memory_level, levels = representative_memory_levels, labels = representative_memory_levels_labels) 
+  ) |>
+  mutate(memory_level_fct = forcats::fct_rev(memory_level_fct))
+
+# Check flow share is correct
+if(!all(flow_paths_df |> group_by(episode, memory_level_fct) |> summarise(total=sum(flow)) |> pull(total) == "1")){
+  stop("There is some error with the relative flow computation")
+}
+```
+
+```{r}
+#| label: breaks_plot3
+
+# Last episode shown on the x-axis (used by scale_x_episode())
+max_episode <- max(data$bm_rgap$episode)
+```
+
+```{r}
+#| label: disruption_episodes
+disruption_start <- as.numeric(unique(data$bm_rgap$degradation_start_episode))
+disruption_end <- as.numeric(unique(data$bm_rgap$degradation_end_episode))
+```
+
+```{r}
+#| label: Determine_relevant_paths_plot3
+
+# On this plot, we only wanna focus on the 
+# paths whose path share changes considerably 
+# because of the disruption. 
+# For the paths that do not vary, we are not interested in them
+# So we will set alpha for those paths that are irrelevant
+# To detect in code those paths whose flow vary because of disruption we will use the following rule:
+# RULE:
+# Median flow last 10 episodes before disruption
+# minus
+# Median flow last 10 episodes during disruption 
+# Filter by those that change > 5%.
+
+median_flow_paths_before <- flow_paths_df |> 
+  filter(
+    episode>=disruption_start - 10,
+    episode<disruption_start
+  ) |> 
+  group_by(path, memory_level) |> 
+  summarise(median_flow_before = median(flow))
+
+median_flow_paths_during <- flow_paths_df |> 
+  filter(
+    episode>= disruption_end - 10,
+    episode<disruption_end
+  ) |> 
+  group_by(path, memory_level) |> 
+  summarise(median_flow_during = median(flow))
+
+all_paths_memory_levels <- tidyr::crossing(
+  path = unique(flow_paths_df$path),
+  memory_level = representative_memory_levels
+)
+
+relevant_paths_plot3 <- all_paths_memory_levels |> 
+  left_join(median_flow_paths_before, by = c("path", "memory_level")) |> 
+  left_join(median_flow_paths_during, by = c("path", "memory_level")) |> 
+  mutate(
+    median_flow_before = coalesce(median_flow_before, 0),
+    median_flow_during = coalesce(median_flow_during, 0),
+    diff = abs(median_flow_during - median_flow_before)
+  ) |> 
+  mutate(
+    relevant = diff > 0.1
+  ) |> 
+  select(-c(median_flow_before, median_flow_during, diff))
+
+flow_paths_df_plot <- flow_paths_df |> 
+  left_join(relevant_paths_plot3, by = c("path", "memory_level")) |> 
+  select(-memory_level)
+```
+
+```{r}
+# DISRUPTION: LABELS (only showed for the relevant paths, since the other are irrelevant)
+# PATH: COLOR
+# RELEVANT: LINEWIDTH 
+# (same path can be relevant for one memory level, and not relevant for another. 
+# Linewidths will be different across facets for same path. So is properly handle)
+path_labels_relevant <- flow_paths_df_plot |> 
+  group_by(path, memory_level_fct) |> 
+  filter(episode == max(episode, na.rm = TRUE)) |> 
+  mutate(
+    path_type = if_else(disrupted, "Disrupted", "")
+  ) |> 
+  filter(relevant)
+
+# This plots refers to a particular OD, for a particular seed and congestion regime
+upper_y_axisx <- ceiling(max(flow_paths_df$flow) * 100 %/% 10) / 10
+```
+
+```{r}
+#| label: path_colors
+# Colour each route by whether it uses a degraded edge: disrupted routes get a
+# warm amber -> burnt-red ramp (matching the disruption band), unaffected routes
+# a light -> deep green ramp. Shades progress in path order within each group.
+path_disruption_lookup <- flow_paths_df_plot |>
+  distinct(path, disrupted) |>
+  arrange(path)
+
+disrupted_paths  <- as.character(path_disruption_lookup$path[path_disruption_lookup$disrupted])
+unaffected_paths <- as.character(path_disruption_lookup$path[!path_disruption_lookup$disrupted])
+
+ramp_disrupted  <- colorRampPalette(rev(c("#e6a15c", "#8c2d04")))
+ramp_unaffected <- colorRampPalette(rev(c("#7BC96F", "#1B7A3A")))
+
+path_colors <- c(
+  set_names(ramp_disrupted(max(length(disrupted_paths), 1)),  disrupted_paths),
+  set_names(ramp_unaffected(max(length(unaffected_paths), 1)), unaffected_paths)
+)
+
+# Group assignment for the legend: keys are clustered under "Disrupted" /
+# "Unaffected" sub-titles via legendry::guide_legend_group(), so the colour
+# meaning is read off the legend instead of from in-plot labels.
+path_breaks <- c(disrupted_paths, unaffected_paths)
+path_groups <- c(
+  rep("Disrupted",  length(disrupted_paths)),
+  rep("Unaffected", length(unaffected_paths))
+)
+```
+
+```{r}
+#| label: plot3
+ggplot(
+  data = flow_paths_df_plot,
+  mapping = aes(x = episode, y = flow)
+) +
+  facet_grid(memory_level_fct ~ .) +
+  ### Pre-learning shaded region
+  warm_up_region(exploration_phase_floor) +
+  ### Disruption shaded region
+  annotate(
+    "rect",
+    xmin = disruption_start,
+    xmax = disruption_end,
+    ymin = -Inf,
+    ymax = Inf,
+    fill = "#d29f86",
+    alpha = 0.20,
+  ) +
+  annotate(
+    "text",
+    x = (disruption_start + disruption_end) / 2,
+    y = Inf,
+    label = "Disruption",
+    fontface = "bold",
+    colour = "#b58463",
+    vjust = 2.5,
+    size = 4
+  ) +
+  geom_vline(
+  xintercept = disruption_start,
+  linetype = 2,
+  alpha = 0.5,
+  color = "#d29f86",
+  linewidth = 0.5
+  ) +
+  geom_vline(
+  xintercept = disruption_end,
+  linetype = 2,
+  alpha = 0.5,
+  color = "#d29f86",
+  linewidth = 0.5
+  ) +
+  # Lines
+  geom_line(
+    mapping = aes(color = path, linewidth = relevant)
+  ) +
+  scale_linewidth_manual(
+    values = c("FALSE" = 0.2, "TRUE" = 1.2),
+    guide = 'none'
+  ) +
+  scale_color_manual(
+    values = path_colors,
+    breaks = path_breaks,
+    guide = guide_legend_group(
+      key = key_group_lut(path_breaks, path_groups),
+      ncol = 1,
+      direction = "horizontal"
+    )
+  ) +
+  scale_x_episode(max_episode, exploration_phase_floor, step = 75, min_gap = 50) +
+  # Change y-axis to %
+  scale_y_continuous(
+    labels = scales::percent,
+    limits = c(0, upper_y_axisx),
+    breaks = seq(0, 1, 0.2)
+  ) +
+  labs(
+    color = "Route",
+    x = "Episode",
+    y = "Path share (%)",
+    title = "Path-share evolution during a temporary network disruption",
+    subtitle = glue(
+      "{representative_congestion_label} | Seed {representative_seed} | OD pair: {representative_OD$origin} → {representative_OD$dest}"
+    )
+  ) +
+  theme(
+    axis.text.x = element_text(size = 10),
+    strip.text.y = element_text(size = 12),
+    panel.grid.major.y = element_line(
+      color = "#E7E5DB",
+      linewidth = 0.30
+    ),
+    panel.grid.minor.y = element_blank(),
+    # legendry: styling for the "Disrupted" / "Unaffected" group sub-titles
+    legendry.legend.subtitle = element_text(face = "bold", size = 10),
+    legend.title.position = "top",
+    legend.title = element_text(hjust = 0.5),
+  )
+
+save_plot(out$plot3)
+```
+
+
+
+

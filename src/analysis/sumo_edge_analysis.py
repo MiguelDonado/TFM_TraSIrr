@@ -45,8 +45,9 @@ import numpy as np
 import pandas as pd
 from lxml import etree
 
-# For RQ7: see run_rq7_edge_viz.py (CLI driver invoked from r/RQ7/RQ7.qmd)
-# for a working example of calling run_edge_visualization().
+# See run_edge_viz.py (CLI driver invoked from
+# r/spatial_comparison_qualitative/link.qmd) for a working example of calling
+# run_edge_visualization().
 
 
 def run_edge_visualization(

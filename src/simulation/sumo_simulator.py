@@ -11,7 +11,7 @@ Input (constructor):
     routes:  RouteSet, the route alternatives per OD (from compute_routes)
 Output (per day):
     simulate_day(day, decisions) -> {agent_id: TripResult}
-    outputs(day) -> SUMO-specific rows for analysis (vehroute, fcd, ...)
+    outputs(day) -> SUMO-specific rows for analysis (vehroute, summary, ...)
 
 Logic of one day:
     1. RQ4 degradation: on config.degradation_start_episode copy the degraded
@@ -26,7 +26,7 @@ What callers must know (not visible in the signatures):
     - Reads global config: seed, time_interval, episodes_gui and the RQ4
       fields (degradation_start/end_episode, network_normal/_degraded).
     - Writes to fixed paths from config.paths (ROUTES, SUMO_CONF,
-      TRIPS_INFO_XML, VEHROUTE_XML, FCD_XML, EDGEDATA_XML, ...), and every
+      TRIPS_INFO_XML, VEHROUTE_XML, SUMMARY_XML, EDGEDATA_XML, ...), and every
       day overwrites the previous day's files. Consequences:
         * Ordering: outputs(n), which reads those XML, must be called
           after simulate_day(n) and before simulate_day(n + 1).
@@ -48,7 +48,6 @@ import xml.etree.ElementTree as ET
 from config.config import config
 from config.paths import (
     EDGEDATA_XML,
-    FCD_XML,
     MEANDATA,
     ROUTES,
     STATISTICS_XML,
@@ -61,7 +60,7 @@ from domain import TripResult
 from parsing.sumo_outputs import (
     parse_aggregated_data,
     parse_edgedata,
-    parse_fcd,
+    parse_summary,
     parse_trips_info,
     parse_vehroute,
 )
@@ -111,7 +110,7 @@ class SumoSimulator(Simulator):
                     "aggregated": dict, network-level statistics
                     "vehroute":   list of rows, per vehicle and edge
                     "trips_info": list of rows, per vehicle trip
-                    "fcd":        list of rows, sampled vehicle positions
+                    "summary":    list of rows, network state per second
                     "edgedata":   list of rows, per edge and time interval
         Must be called after simulate_day(day) and before
         simulate_day(day + 1): it reads the XML files SUMO just wrote.
@@ -120,7 +119,7 @@ class SumoSimulator(Simulator):
             "aggregated": parse_aggregated_data(day),
             "vehroute": parse_vehroute(day, VEHROUTE_XML),
             "trips_info": parse_trips_info(day, TRIPS_INFO_XML),
-            "fcd": parse_fcd(day),
+            "summary": parse_summary(day, SUMMARY_XML),
             "edgedata": parse_edgedata(day, EDGEDATA_XML),
         }
 
@@ -147,10 +146,7 @@ class SumoSimulator(Simulator):
                 "summary-output": SUMMARY_XML,
                 "vehroute-output": VEHROUTE_XML,
                 "vehroute-output.exit-times": "true",
-                "fcd-output": FCD_XML,
-                "fcd-output.attributes": "x,y",
             },
-            device_outputs={"device.fcd.probability": "0.2"},
         )
         return SUMO_CONF
 

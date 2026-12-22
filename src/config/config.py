@@ -193,7 +193,8 @@ class Config:
     last_episode_gui_duaIterate: bool
     config_name: str
     algorithm: str
-    research_question: str = ""
+    study: str = ""
+    promote: bool = False
     episodes_gui: set[int] = field(default_factory=lambda: {})
     network_normal: str = ""
     network_degraded: str = ""
@@ -206,6 +207,16 @@ class Config:
     waiting_time_sensitivity: float = 0.0
     nonlinear_stimulus: bool = False
     stimulus_tau: float = 0.0
+
+    #####################
+    # Same OD pairs at every demand level
+    #####################
+    # By default (0), the OD pairs are generated with n_agents, so the same seed gives
+    # different OD pairs at different demands.
+    # If > 0, they are always generated as if there were this number of agents. Then, for a
+    # given seed, the OD pairs, their weights and their routes are the same at every demand,
+    # and only the number of agents sampled from them (n_agents) changes.
+    od_reference_agents: int = 0
 
     #####################
     # Custom demand (toy networks / manual OD control)

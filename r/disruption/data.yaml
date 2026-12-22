@@ -1,0 +1,12 @@
+# Data pulled from MLflow for disruption (temporary network degradation).
+# Used by: python scripts/run_analysis.py disruption
+source: disruption
+params: [seed, n_agents, network_degraded, degradation_start_episode, degradation_end_episode, warm_up, memory_level]
+artifacts:
+  bm_rgap:     DUE/BM/R-gap/rgap.parquet
+  agents_od:   environment/agents_od.parquet
+  dua_rgap:    DUE/duaIterate/R-gap/rgap.parquet
+  bm_edgedata: processed/edgedata.parquet
+  od_routes:   environment/od_routes.parquet
+  demand_odt:  DUE/generic/demand_odt.parquet
+  flow_paths:  DUE/BM/flows_paths_odtp_k.parquet

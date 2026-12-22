@@ -1,0 +1,217 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "11/aug/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Spatial comparison, paths (quantitative):** Does Bush-Mosteller spread the
+traffic of each OD pair over more routes than `duaIterate`?
+
+**Grouping variables:** Memory level, to allow inspecting whether memory affects the
+result (not a main question). We don't group by congestion regime because this study
+only uses one: High (2000 agents).
+
+**Metrics used**
+
+1. **Effective number of routes** (per OD pair and algorithm): entropy-based measure
+   of how spread out the traffic is. It is 1 if all the traffic uses one route, and
+   *n* if it is spread evenly over *n* routes.
+2. **Delta** (per OD pair): effective number of routes of BM minus that of
+   `duaIterate`. Positive means that BM spreads the traffic more.
+3. **Winning margin** (per run): % of OD pairs where BM spreads more minus % where
+   `duaIterate` does. Swapping the two algorithms only flips its sign, even if some OD
+   pairs are tied, which makes the permutation test simple.
+4. **Permutation test** (over seeds): is the mean winning margin larger than what we
+   would see by chance?
+5. **Descriptive results** (over seeds): mean % of OD pairs where BM spreads more, and
+   mean of the median delta (magnitude: by how many routes).
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load final_path_flows() helper (path flows in the final episode of each run)
+source(file = here("r","shared","path_flows.R"))
+
+# Load route dispersion metrics (n_eff_routes, winning margin, permutation test)
+source(file = here("r","shared","metrics","route_dispersion.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","spatial_comparison_quantitative","figures")
+out <- list(
+  quant1 = list(path = file.path(fig_dir, "path_quant1_permutation_test.txt")),
+  quant2 = list(path = file.path(fig_dir, "path_quant2_pct_bm_wins.txt")),
+  # Same tables in LaTeX, for analysis_report/
+  latex_quant1 = list(path = file.path(fig_dir, "path_quant1_permutation_test.tex")),
+  latex_quant2 = list(path = file.path(fig_dir, "path_quant2_pct_bm_wins.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("spatial_comparison_quantitative", files = c(
+  "flows_bm",
+  "flows_dua"
+))
+```
+
+```{r}
+#| label: compute_n_eff_routes
+
+# Goal: path flows -> effective number of routes of each OD pair
+#
+# Input (flows_bm, flows_dua):
+#   1 row per run_id x episode x OD pair x path x time interval
+#
+# Each run_id is one simulation, with its own seed and memory_level.
+#
+# Grouping (steps, done for each algorithm):
+#   1. by run_id, OD pair, path: final_path_flows() keeps the final episode and
+#                                sums over time intervals   -> 1 row per path
+#   2. by run_id, OD pair:       effective number of routes -> 1 row per OD pair
+#
+# (seed and memory_level are in .by only to keep the columns)
+n_eff_per_od <- function(flows) {
+  flows |>
+    final_path_flows(keep_cols = c("seed", "memory_level")) |>
+    # flow / sum(flow): share of the OD pair's traffic on each path
+    summarise(
+      n_eff = round(n_eff_routes(flow / sum(flow)), 3),
+      .by = c(run_id, seed, memory_level, origin, destination)
+    )
+}
+
+bm_n_eff_per_od <- n_eff_per_od(data$flows_bm)
+dua_n_eff_per_od <- n_eff_per_od(data$flows_dua)
+```
+
+```{r}
+#| label: compute_deltas
+
+# Goal: effective number of routes -> delta of each OD pair
+#
+# Join by run_id, OD pair: each run's BM value next to the same run's duaIterate value
+#   -> 1 row per run_id x OD pair
+#
+# delta = n_eff_BM - n_eff_dua (positive: BM spreads the traffic more)
+deltas <- inner_join(
+  bm_n_eff_per_od,
+  dua_n_eff_per_od,
+  by = c("run_id", "seed", "memory_level", "origin", "destination"),
+  suffix = c("_BM", "_dua")
+) |>
+  mutate(delta = n_eff_BM - n_eff_dua)
+```
+
+```{r}
+#| label: winning_margin
+
+# Goal: deltas -> winning margin of each run
+#
+# Grouping:
+#   Input:         1 row per run_id x OD pair
+#   1. by run_id:  summarise its OD pairs -> 1 row per run
+#
+# margin = % of OD pairs where BM spreads more - % where duaIterate does
+#
+# (seed and memory_level are in .by only to keep the columns)
+margins <- deltas |>
+  summarise(
+    margin = winning_margin_statistic(delta),
+    .by = c(run_id, seed, memory_level)
+  )
+```
+
+```{r}
+#| label: permutation_test
+
+# Goal: winning margins -> are they larger than what we would see by chance?
+#
+# Grouping:
+#   Input:               1 row per run_id
+#   1. by memory_level:  test on the margins of its runs -> 1 row per memory level
+#
+# At the end, each row has:
+#   mean_margin: mean winning margin over the runs
+#   p_value:     if the algorithm had no effect, how likely a mean margin at least
+#                this high would be
+permutation_test <- margins |>
+  summarise(
+    mean_margin = mean(margin),
+    p_value     = margin_permutation_test(margin),
+    .by = memory_level
+  )
+
+write.table(permutation_test, file = out$quant1$path)
+
+# LaTeX version (digits: decimals of each column)
+permutation_test |>
+  arrange(desc(memory_level)) |>
+  select(
+    "Memory level"        = memory_level,
+    "Mean winning margin" = mean_margin,
+    "p-value"             = p_value
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 2, 3), linesep = "") |>
+  writeLines(out$latex_quant1$path)
+```
+
+```{r}
+#| label: descriptive_result
+
+# Goal: deltas -> in how many OD pairs BM spreads more, and by how much
+#
+# Grouping (inside mean_pct_bm_wins):
+#   Input:               1 row per run_id x OD pair
+#   1. by run_id:        summarise its OD pairs -> 1 row per run
+#   2. by memory_level:  average over its runs  -> 1 row per memory level
+#
+# At the end, each row has:
+#   mean_pct_bm_wins:  % of OD pairs where BM spreads more (mean over runs)
+#   mean_median_delta: delta of a typical (median) OD pair (mean over runs)
+pct_bm_wins <- mean_pct_bm_wins(deltas, group_vars = "memory_level")
+
+write.table(pct_bm_wins, file = out$quant2$path)
+
+# LaTeX version
+pct_bm_wins |>
+  arrange(desc(memory_level)) |>
+  select(
+    "Memory level"                        = memory_level,
+    "OD pairs where BM spreads more (\\%)" = mean_pct_bm_wins,
+    "Median delta (routes)"               = mean_median_delta
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant2$path)
+```

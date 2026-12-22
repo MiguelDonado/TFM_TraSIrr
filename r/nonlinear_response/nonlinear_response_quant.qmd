@@ -1,0 +1,488 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "20/jun/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Nonlinear response:** Analyze how the nonlinear RL mechanism (dead-zone threshold
+  $\tau$ + quadratic ramp) in the BM algorithm affects learning dynamics, route
+  adaptation, and convergence towards DUE states.
+
+Convergence to DUE is measured with the aggregated R-gap, computed by the
+`DUE_convergence` package.
+
+**Quantitative analysis**
+
+1. Percentage of converged seeds (below 5%).
+2. Effect of $\tau$ on the effective number of routes per agent, for each memory level (Spearman correlation + permutation test).
+3. Effect of the memory level on the effective number of routes per agent, for each $\tau$ (Spearman correlation + permutation test).
+
+**Data**: One run (`run_id`) = one simulation = one seed x $\tau$ x memory level x congestion regime.
+
+**Grouping variables**: $\tau$, memory level and congestion regime
+
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load convergence metrics (did it converge to DUE?)
+source(file = here("r","shared","metrics","convergence.R"))
+
+# Load route dispersion metrics (effective number of routes)
+source(file = here("r","shared","metrics","route_dispersion.R"))
+
+# Load trend tests (does the result rise or fall with a parameter?)
+source(file = here("r","shared","metrics","trend_test.R"))
+
+# Load make_congestion_regime() (congestion regime labels)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","nonlinear_response","figures")
+out <- list(
+  quant1       = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  # Same table in LaTeX, to include in the analysis report
+  latex_quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex")),
+  quant2       = list(path = file.path(fig_dir, "quant2_spearman_tau_n_eff.txt")),
+  latex_quant2 = list(path = file.path(fig_dir, "quant2_spearman_tau_n_eff.tex")),
+  quant3       = list(path = file.path(fig_dir, "quant3_spearman_memory_n_eff.txt")),
+  latex_quant3 = list(path = file.path(fig_dir, "quant3_spearman_memory_n_eff.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("nonlinear_response")
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Claim (plot 2): the R-gap is higher for a higher memory level and a higher tau.
+# A seed converges if the R-gap of its final episode is <= 5%.
+# Uses all seeds and all tested tau and memory levels
+#
+# Grouping:
+#   Input (bm_rgap):                         1 row per run_id x episode
+
+#   1. by run_id:                            keep the final episode
+#                                            -> 1 row per run_id
+#   2. by congestion_regime, stimulus_tau
+#      and memory_level:                     % of seeds that converge
+#                                            -> 1 row per regime x tau x memory level
+pct_converged_seeds <- data$bm_rgap |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    stimulus_tau      = as.numeric(stimulus_tau),
+    memory_level      = as.numeric(memory_level)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("congestion_regime", "stimulus_tau", "memory_level")
+  )
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
+
+# LaTeX version
+# linesep = "": otherwise kable adds extra space every 5 rows
+pct_converged_seeds |>
+  select(
+    "Congestion regime"         = congestion_regime,
+    "$\\tau$"                   = stimulus_tau,
+    "Memory level"              = memory_level,
+    "Seeds"                     = n_runs,
+    "Converged"                 = n_converged,
+    "$P_{\\text{seeds}}$ (\\%)" = pct_converged,
+    "Min R-gap (\\%)"           = min_rgap,
+    "Max R-gap (\\%)"           = max_rgap
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant1$path)
+```
+
+```{r}
+#| label: n_eff_agents
+
+# Effective number of routes of each agent in the final episode, from its
+# probability distribution over routes (p).
+# Normalized from 0 (all the probability on one route) to 1 (spread evenly over
+# its routes), so agents with different numbers of routes are comparable.
+#
+# Grouping:
+#   Input (bm_results):              1 row per run_id x episode x agent x route
+#   1. by run_id:                    keep the final episode
+#   2. by run_id and agent:          n_eff = exp(entropy of p)
+#                                    -> 1 row per run_id x agent
+#   3. filter n_alternatives > 1:    drop single-route agents (they can't spread)
+#   4. add norm_n_eff                -> 1 row per run_id x agent
+n_eff_agents <- data$bm_results |>
+  filter(episode == max(episode), .by = run_id) |>
+  summarise(
+    n_eff          = n_eff_routes(p),
+    n_alternatives = n(),
+    .by = c(run_id, seed, n_agents, stimulus_tau, memory_level, agent_id)
+  ) |>
+  filter(n_alternatives > 1) |>
+  mutate(norm_n_eff = normalize_n_eff(n_eff, n_alternatives))
+```
+
+```{r}
+#| label: n_eff_runs
+
+# One value per run: mean of norm_n_eff over its agents (0: every agent has all
+# its probability on one route, 1: every agent spreads it evenly).
+#
+# Grouping:
+#   Input (n_eff_agents):  1 row per run_id x agent
+#   1. by run_id:          mean of norm_n_eff over its agents
+#                          -> 1 row per run_id
+n_eff_runs <- n_eff_agents |>
+  summarise(
+    mean_norm_n_eff = mean(norm_n_eff),
+    .by = c(run_id, seed, n_agents, stimulus_tau, memory_level)
+  ) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    stimulus_tau      = as.numeric(stimulus_tau),
+    memory_level      = as.numeric(memory_level)
+  )
+
+n_eff_runs
+```
+
+```{r}
+#| label: quant2_tau_n_eff_seeds
+
+# Claim (plot 3): higher tau -> probability distribution of the agents less
+# concentrated (more effective routes), at every memory level
+#
+# Step 1: Spearman correlation between tau and the effective number of routes,
+# per seed and memory level (both held fixed, so only tau changes).
+# rho = 1: for that seed and memory level, the effective number of routes always
+# rises with tau.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, memory_level and seed:  Spearman across its tau values
+#                                                    -> 1 row per regime x memory level x seed
+spearman_tau_n_eff_seeds <- n_eff_runs |>
+  spearman_per_seed(
+    param      = stimulus_tau,
+    value      = mean_norm_n_eff,
+    group_vars = c("congestion_regime", "memory_level")
+  )
+
+spearman_tau_n_eff_seeds
+```
+
+```{r}
+#| label: quant2_tau_n_eff_summary
+
+# Step 2: Average and median of the per-seed correlations, for each memory level.
+# Mean close to 1: at that memory level, the effective number of routes rises
+# with tau in almost all seeds.
+#
+# Grouping:
+#   Input (spearman_tau_n_eff_seeds):          1 row per regime x memory level x seed
+#   1. by congestion_regime and memory_level:  mean and median of rho over seeds
+#                                              -> 1 row per regime x memory level
+spearman_tau_n_eff_summary <- spearman_tau_n_eff_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = c(congestion_regime, memory_level)
+  )
+
+spearman_tau_n_eff_summary
+```
+
+```{r}
+#| label: quant2_tau_n_eff_test
+
+# Step 3: Within-seed permutation test, for each memory level (H0: tau has no
+# effect at that memory level).
+# Two-sided, like the test of the memory level (quant3).
+# Small p-value: a mean rho this far from 0 is unlikely to be just chance. The
+# sign of observed_mean_rho tells the direction.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, memory_level and seed:  shuffle the values, compute Spearman
+#   2. by congestion_regime and memory_level:        mean rho over seeds
+#   Repeat 1-2 n_perm times, and compare with the observed mean rho
+#                                                    -> 1 row per regime x memory level (p_value, n_as_extreme...)
+spearman_tau_n_eff_test <- n_eff_runs |>
+  spearman_permutation_test(
+    param      = stimulus_tau,
+    value      = mean_norm_n_eff,
+    group_vars = c("congestion_regime", "memory_level"),
+    direction  = "two-sided"
+  )
+
+spearman_tau_n_eff_test
+```
+
+```{r}
+#| label: quant2_tau_n_eff_diff_seeds
+
+# Magnitude: Spearman only says the effective number of routes rises, not by how much.
+#
+# Step 1: Difference in the effective number of routes (mean_norm_n_eff, from 0
+# to 1) between the highest and the lowest tau, per seed and memory level.
+# Positive: for that seed and memory level, the probabilities are less
+# concentrated at the highest tau.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, memory_level and seed:  value at max tau - value at min tau
+#                                                    -> 1 row per regime x memory level x seed
+tau_n_eff_diffs <- n_eff_runs |>
+  summarise(
+    diff = mean_norm_n_eff[which.max(stimulus_tau)] -
+           mean_norm_n_eff[which.min(stimulus_tau)],
+    .by = c(congestion_regime, memory_level, seed)
+  )
+
+tau_n_eff_diffs
+```
+
+```{r}
+#| label: quant2_tau_n_eff_diff_summary
+
+# Step 2: Median of the per-seed differences, for each memory level.
+# E.g. 0.40: in the typical seed, the effective number of routes is 0.40 higher
+# (on its 0-1 scale) at the highest tau than at the lowest.
+#
+# Grouping:
+#   Input (tau_n_eff_diffs):                   1 row per regime x memory level x seed
+#   1. by congestion_regime and memory_level:  median of diff over seeds
+#                                              -> 1 row per regime x memory level
+tau_n_eff_diff_summary <- tau_n_eff_diffs |>
+  summarise(
+    median_diff = median(diff),
+    .by = c(congestion_regime, memory_level)
+  )
+
+tau_n_eff_diff_summary
+```
+
+```{r}
+#| label: quant2_tau_n_eff_table
+
+# Table for the report: summary (step 2), test (step 3) and magnitude together.
+#
+# Grouping:
+#   Input (spearman_tau_n_eff_summary, spearman_tau_n_eff_test,
+#          tau_n_eff_diff_summary):                1 row per regime x memory level each
+#   1. join by congestion_regime and memory_level  -> 1 row per regime x memory level
+spearman_tau_n_eff_table <- spearman_tau_n_eff_summary |>
+  left_join(spearman_tau_n_eff_test, by = c("congestion_regime", "memory_level")) |>
+  left_join(tau_n_eff_diff_summary, by = c("congestion_regime", "memory_level"))
+
+spearman_tau_n_eff_table
+write.table(spearman_tau_n_eff_table, file = out$quant2$path)
+
+# LaTeX version
+spearman_tau_n_eff_table |>
+  select(
+    "Congestion regime" = congestion_regime,
+    "Memory level"      = memory_level,
+    "Seeds"             = n_seeds,
+    "Mean $\\rho$"      = mean_rho,
+    "Median $\\rho$"    = median_rho,
+    "$p$-value"         = p_value,
+    "Median $\\Delta$"  = median_diff
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 2, 0, 2, 2, 3, 2),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant2$path)
+```
+
+```{r}
+#| label: quant3_memory_n_eff_seeds
+
+# Claim (plot 3): the effect of the memory level on the concentration of the
+# agents' probability distribution depends on tau (interaction). With little or
+# no dead zone (low tau), higher memory -> more concentrated. With a large dead
+# zone (high tau), higher memory -> less concentrated.
+# So there is one result per tau: averaging over tau would cancel out the
+# opposite effects.
+#
+# Step 1: Spearman correlation between memory level and the effective number of
+# routes, per seed and tau (both held fixed, so only the memory level changes).
+# rho = 1: for that seed and tau, the effective number of routes always rises
+# with the memory level. rho = -1: it always falls.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, stimulus_tau and seed:  Spearman across its memory levels
+#                                                    -> 1 row per regime x tau x seed
+spearman_memory_n_eff_seeds <- n_eff_runs |>
+  spearman_per_seed(
+    param      = memory_level,
+    value      = mean_norm_n_eff,
+    group_vars = c("congestion_regime", "stimulus_tau")
+  )
+
+spearman_memory_n_eff_seeds
+```
+
+```{r}
+#| label: quant3_memory_n_eff_summary
+
+# Step 2: Average and median of the per-seed correlations, for each tau.
+# Mean close to 1: at that tau, the effective number of routes rises with the
+# memory level in almost all seeds. Mean close to -1: it falls.
+#
+# Grouping:
+#   Input (spearman_memory_n_eff_seeds):     1 row per regime x tau x seed
+#   1. by congestion_regime and stimulus_tau:  mean and median of rho over seeds
+#                                              -> 1 row per regime x tau
+spearman_memory_n_eff_summary <- spearman_memory_n_eff_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = c(congestion_regime, stimulus_tau)
+  )
+
+spearman_memory_n_eff_summary
+```
+
+```{r}
+#| label: quant3_memory_n_eff_test
+
+# Step 3: Within-seed permutation test, for each tau (H0: the memory level has
+# no effect at that tau).
+# Two-sided, because the effect can go in either direction depending on tau.
+# Small p-value: a mean rho this far from 0 is unlikely to be just chance. The
+# sign of observed_mean_rho tells the direction.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, stimulus_tau and seed:  shuffle the values, compute Spearman
+#   2. by congestion_regime and stimulus_tau:        mean rho over seeds
+#   Repeat 1-2 n_perm times, and compare with the observed mean rho
+#                                                    -> 1 row per regime x tau (p_value, n_as_extreme...)
+spearman_memory_n_eff_test <- n_eff_runs |>
+  spearman_permutation_test(
+    param      = memory_level,
+    value      = mean_norm_n_eff,
+    group_vars = c("congestion_regime", "stimulus_tau"),
+    direction  = "two-sided"
+  )
+
+spearman_memory_n_eff_test
+```
+
+```{r}
+#| label: quant3_memory_n_eff_diff_seeds
+
+# Magnitude: Spearman only says whether the effective number of routes rises or
+# falls, not by how much.
+#
+# Step 1: Difference in the effective number of routes (mean_norm_n_eff, from 0
+# to 1) between the highest and the lowest memory level, per seed and tau.
+# Positive: for that seed and tau, the probabilities are less concentrated at
+# the highest memory level. Negative: more concentrated.
+#
+# Grouping:
+#   Input (n_eff_runs):                              1 row per run_id
+#   1. by congestion_regime, stimulus_tau and seed:  value at max memory - value at min memory
+#                                                    -> 1 row per regime x tau x seed
+memory_n_eff_diffs <- n_eff_runs |>
+  summarise(
+    diff = mean_norm_n_eff[which.max(memory_level)] -
+           mean_norm_n_eff[which.min(memory_level)],
+    .by = c(congestion_regime, stimulus_tau, seed)
+  )
+
+memory_n_eff_diffs
+```
+
+```{r}
+#| label: quant3_memory_n_eff_diff_summary
+
+# Step 2: Median of the per-seed differences, for each tau.
+# E.g. -0.10: in the typical seed, the effective number of routes is 0.10 lower
+# (on its 0-1 scale) at the highest memory level than at the lowest.
+#
+# Grouping:
+#   Input (memory_n_eff_diffs):                1 row per regime x tau x seed
+#   1. by congestion_regime and stimulus_tau:  median of diff over seeds
+#                                              -> 1 row per regime x tau
+memory_n_eff_diff_summary <- memory_n_eff_diffs |>
+  summarise(
+    median_diff = median(diff),
+    .by = c(congestion_regime, stimulus_tau)
+  )
+
+memory_n_eff_diff_summary
+```
+
+```{r}
+#| label: quant3_memory_n_eff_table
+
+# Table for the report: summary (step 2), test (step 3) and magnitude together.
+#
+# Grouping:
+#   Input (spearman_memory_n_eff_summary, spearman_memory_n_eff_test,
+#          memory_n_eff_diff_summary):             1 row per regime x tau each
+#   1. join by congestion_regime and stimulus_tau  -> 1 row per regime x tau
+spearman_memory_n_eff_table <- spearman_memory_n_eff_summary |>
+  left_join(spearman_memory_n_eff_test, by = c("congestion_regime", "stimulus_tau")) |>
+  left_join(memory_n_eff_diff_summary, by = c("congestion_regime", "stimulus_tau"))
+
+spearman_memory_n_eff_table
+write.table(spearman_memory_n_eff_table, file = out$quant3$path)
+
+# LaTeX version
+spearman_memory_n_eff_table |>
+  select(
+    "Congestion regime" = congestion_regime,
+    "$\\tau$"           = stimulus_tau,
+    "Seeds"             = n_seeds,
+    "Mean $\\rho$"      = mean_rho,
+    "Median $\\rho$"    = median_rho,
+    "$p$-value"         = p_value,
+    "Median $\\Delta$"  = median_diff
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 2, 0, 2, 2, 3, 2),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant3$path)
+```
+

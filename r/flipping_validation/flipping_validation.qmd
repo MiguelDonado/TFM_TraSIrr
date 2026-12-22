@@ -1,0 +1,189 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "21/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Flipping validation:** Does congestion flip the ranking of the routes, i.e. do the drivers
+leave the free-flow shortest path when the demand rises?
+
+**Qualitative analysis**
+1. Share of drivers on the free-flow shortest path by departure interval, with low and high
+   demand.
+
+For more details, check the
+/home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+
+# Load congestion regime labels (make_congestion_regime)
+source(file = here("r","shared","congestion_regime.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","flipping_validation","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot1_share_shortest_path.png"), width = 12, height = 6)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("flipping_validation")
+```
+
+```{r}
+#| label: n_routes
+
+# To compute the share of drivers on the free-flow shortest path, we exclude the
+# OD pairs with only one route: their drivers can't choose
+
+# Number of routes of each OD pair
+n_routes_df <- data$od_routes |>
+  summarise(n_routes = n_distinct(route_id), .by = c(run_id, origin, dest))
+```
+
+```{r}
+#| label: drivers_with_multiple_routes
+
+# Inputs:
+#   data$actions:   route chosen by each driver in the last episode of each run
+#   data$agents_od: OD pair and departure time of each driver
+#   n_routes_df:    number of routes of each OD pair
+# Steps:
+#   1. Join actions and agents_od -> driver, chosen route, OD pair and departure time
+#   2. Join n_routes_df           -> add the number of routes of its OD pair
+#   3. Remove the drivers with only one route (they can't choose)
+# Output: 1 row per run and driver
+drivers_df <- data$actions |>
+  select(run_id, seed, n_agents, fixed_time_min, agent_id, action) |>
+  inner_join(
+    select(data$agents_od, run_id, agent_id = id, origin, destination, departure_time),
+    by = c("run_id", "agent_id")
+  ) |>
+  inner_join(n_routes_df, by = c("run_id", "origin", "destination" = "dest")) |>
+  filter(n_routes > 1)
+```
+
+```{r}
+#| label: add_intervals_info
+
+# Add to each driver the group of departure intervals it belongs to (x-axis of the plot).
+# Example, with intervals of 30 s:
+#   departure_time = 1000 s -> time_interval = 33 -> group_start = 30 -> "30—39"
+
+# Number of intervals inside each group (same as in the R-gap heatmap of rational.qmd)
+group_width <- 10
+
+drivers_with_int_df <- drivers_df |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    # Interval in which the driver departs (fixed_time_min: length of the interval, in minutes)
+    time_interval = departure_time %/% (as.numeric(fixed_time_min) * 60),
+    # First interval of the group
+    group_start = time_interval %/% group_width * group_width,
+    # Label of the group. fct_reorder: sort the labels by time (by default they are sorted
+    # alphabetically, so "100—109" would go before "20—29")
+    interval_group = fct_reorder(
+      paste0(group_start, "—", group_start + group_width - 1),
+      group_start
+    )
+  )
+```
+
+```{r}
+#| label: data_plot1
+
+# How to read the flipping: route 0 is the free-flow shortest path of each OD pair. If the
+# demand didn't change the ranking of the routes, the drivers would choose it equally often
+# with low and high demand. A high share with low demand and a lower share with high demand
+# is a sign of flipping: congestion makes other routes faster than route 0.
+#
+# For a given seed, both demands have the same OD pairs and the same routes (see
+# od_reference_agents in the design), so the demand is the only difference between the lines.
+
+# Grouping:
+#   1. by seed, regime and group: share of drivers on route 0
+#   2. by regime and group:       mean over the seeds (every seed has the same weight)
+share_df <- drivers_with_int_df |>
+  summarise(
+    share = mean(action == 0),
+    .by = c(seed, congestion_regime, interval_group)
+  ) |>
+  summarise(
+    share = mean(share),
+    .by = c(congestion_regime, interval_group)
+  )
+```
+
+```{r}
+#| label: plot1
+
+ggplot(
+  data = share_df,
+  mapping = aes(
+    x = interval_group, y = share, color = congestion_regime, group = congestion_regime
+  )
+) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  scale_color_manual(name = "Demand", values = c("#bcb8b1", "#11110F")) +
+  # From 0 to 100%, so the difference between the lines is not exaggerated
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = scales::breaks_width(0.2),
+    labels = scales::label_percent()
+  ) +
+  labs(
+    title = "Drivers on the free-flow shortest path by departure interval",
+    subtitle = "Last episode, mean over seeds. Only drivers with more than one route.",
+    x = "Departure interval (group)",
+    y = "Share of drivers"
+  ) +
+  theme(
+    axis.text.x = element_text(angle = 30, vjust = 1, hjust=1),
+  )
+
+save_plot(out$plot1)
+```

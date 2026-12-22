@@ -17,10 +17,10 @@ At the end:
 
 Streams (one list of rows each, one parquet each):
     aggregated  network-level statistics per day (not filtered)
+    summary     network state per second          (not filtered)
     edgedata    per edge and time interval        (not filtered)
     vehroute    per vehicle and edge               (post-warm-up only)
     trips_info  per vehicle trip                   (post-warm-up only)
-    fcd         sampled vehicle positions          (post-warm-up only)
     actions     route chosen by each agent         (post-warm-up only)
     rewards     travel time of each agent          (post-warm-up only)
     state       population internal state          (as given: the
@@ -28,8 +28,8 @@ Streams (one list of rows each, one parquet each):
 
 Why filter: warm-up agents only load the network and are not part of the
 demand studied, so nothing downstream (DUE convergence, plots) has to
-filter them again. aggregated and edgedata have no agent dimension and must
-include all traffic to stay physically correct.
+filter them again. aggregated, summary and edgedata have no agent dimension
+and must include all traffic to stay physically correct.
 """
 
 import pandas as pd
@@ -37,18 +37,18 @@ import pandas as pd
 from config.paths import (
     ACTIONS,
     EDGEDATA_PARQUET,
-    FCD_PARQUET,
     REWARDS,
     STATISTICS_PARQUET,
+    SUMMARY_PARQUET,
     TRIPS_INFO_PARQUET,
     VEHROUTE_PARQUET,
 )
 
 STREAM_PATHS = {
     "aggregated": STATISTICS_PARQUET,
+    "summary": SUMMARY_PARQUET,
     "vehroute": VEHROUTE_PARQUET,
     "trips_info": TRIPS_INFO_PARQUET,
-    "fcd": FCD_PARQUET,
     "edgedata": EDGEDATA_PARQUET,
     "actions": ACTIONS,
     "rewards": REWARDS,
@@ -75,9 +75,11 @@ class Record:
         """
         if "aggregated" in sim_outputs:
             self.streams["aggregated"].append(sim_outputs["aggregated"])
+        if "summary" in sim_outputs:
+            self.streams["summary"].extend(sim_outputs["summary"])
         if "edgedata" in sim_outputs:
             self.streams["edgedata"].extend(sim_outputs["edgedata"])
-        for name in ("vehroute", "trips_info", "fcd"):
+        for name in ("vehroute", "trips_info"):
             if name in sim_outputs:
                 self.streams[name].extend(self._post_warm_up(sim_outputs[name]))
 
@@ -95,21 +97,15 @@ class Record:
 
     def save(self):
         """
-        Output: None. Writes one parquet per stream. fcd is compressed with
-                zstd (it is the largest) and its vehicle_id stored as a
-                category; state is written only if a state_path was given.
+        Output: None. Writes one parquet per stream; state is written only
+                if a state_path was given.
                 A stream with no rows (e.g. the SUMO streams when the
                 simulator is BPRSimulator) is written as an empty parquet,
                 so no file from a previous run is left behind looking current.
         """
         for name, path in STREAM_PATHS.items():
             df = pd.DataFrame(self.streams[name])
-            if name == "fcd":
-                if "vehicle_id" in df:
-                    df["vehicle_id"] = df["vehicle_id"].astype("category")
-                df.to_parquet(path, compression="zstd", compression_level=9)
-            else:
-                df.to_parquet(path, engine="pyarrow")
+            df.to_parquet(path, engine="pyarrow")
 
         if self.state_path is not None:
             pd.DataFrame(self.streams["state"]).to_parquet(

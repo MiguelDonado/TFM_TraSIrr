@@ -1,0 +1,421 @@
+\section{Scenario validation}
+\label{sec:scenario-validation}
+
+\textbf{Question.} Is the scenario (network and demand) an interesting and non-trivial
+learning problem? In particular, how does congestion evolve over the hour of simulation, and
+does it build up from a certain demand level?
+
+The demand has to be in between two extremes:
+\begin{itemize}
+  \item \textbf{High enough that drivers affect each other:} the travel time of a route has to
+    depend on how many other drivers choose it.
+  \item \textbf{Not so high that the simulation collapses:} in the first episodes the agents
+    have not learned yet and choose their routes at random. The traffic simulator has to be able 
+    to perform the simulations without collapsing under this inefficient route choice strategy.
+\end{itemize}
+
+The second point matters because \textbf{the same demand can produce very different levels of
+congestion, depending on how drivers choose their routes}.
+
+\subsection{Why the demand cannot be increased freely}
+\label{sec:sv-demand-limit}
+
+When there are more vehicles than the network can handle, SUMO does not stop with an error.
+By default, it does two things:
+\begin{itemize}
+  \item \textbf{Waiting vehicles:} if a vehicle does not fit in its first edge, it waits outside
+    the network until there is space, so it departs later than planned.
+  \item \textbf{Teleports:} if a vehicle is stuck for 300 seconds, SUMO removes it from the jam
+    and puts it back further along its route, where there is space.
+\end{itemize}
+
+Therefore, a simulation with too much demand still finishes and gives results, but they are not
+usable, for three reasons:
+\begin{itemize}
+  \item \textbf{Unrealistic travel times:} teleported vehicles do not drive their whole route.
+  \item \textbf{Unrealistic congestion:} teleported vehicles disappear from the jam, and waiting
+    vehicles are not in the network, so the other drivers face less congestion than they would
+    in reality.
+  \item \textbf{Simulation time:} simulating a single episode takes around 10 times longer.
+\end{itemize}
+
+This limits the demand mostly in the first episodes, where the routes are chosen at random.
+
+\subsection{Setup}
+
+\begin{itemize}
+  \item \textbf{Demand levels:} the three congestion regimes used in the other studies (near
+    free-flow: 1300 agents, moderate: 1550, high: 2000).
+  \item \textbf{Episodes:} the first one, where routes are chosen at random, and the last
+    one, where the agents have already learned their policies usign the given RL algorithm.
+  \item \textbf{Departures:} spread evenly over the simulation, which consists of a warm-up of
+    5 minutes (the network starts empty) followed by one hour. The plots stop when the
+    departures end (minute 65), because afterwards the network just empties.
+\end{itemize}
+
+Even departures do not imply a constant number of vehicles in the network. It depends on
+whether the demand exceeds the capacity of the roads. If it does not, vehicles leave as fast
+as they enter, and the number stays roughly constant. If it does, at least on some roads,
+queues grow for as long as the departures continue, they block the roads behind them, and
+congestion propagates over time.
+
+\subsection{Attributes}
+\label{sec:sv-attributes}
+
+SUMO reports the state of the whole network at every second. We look at five attributes:
+\begin{itemize}
+  \item \textbf{Vehicles in the network:} vehicles that have departed and not yet arrived.
+  \item \textbf{Halting vehicles:} vehicles that are (almost) stopped. It is the most direct
+    signal of congestion, as it measures the vehicles that are queuing.
+  \item \textbf{Mean speed:} average speed of the vehicles in the network.
+  \item \textbf{Waiting vehicles:} vehicles waiting outside the network, so the attributes
+    above do not count them.
+  \item \textbf{Teleports:} cumulative number of teleports, i.e.\ the total since the start of
+    the simulation.
+\end{itemize}
+
+The first three tell whether congestion builds up: the number of vehicles (in the network or
+halting) would keep climbing until the departures end, and the mean speed would keep falling.
+If the network absorbs the demand, the lines stay flat.
+
+The last two tell whether the demand is too high (Section~\ref{sec:sv-demand-limit}).
+
+These attributes describe the network as a whole. They do not show whether congestion moves
+from one area to another.
+
+\subsection{How to read the plots}
+
+\paragraph{Averages per minute.} SUMO reports the attributes at every second
+(Section~\ref{sec:sv-attributes}), but the raw values are noisy and full of short spikes.
+Therefore, we first average them over each minute, and each point in the plots is one of
+these averages. For example, if many vehicles halt for only 5 seconds, it is not real congestion,
+whereas a minute with a high average of halting vehicles is. Teleports are the exception: since they are cumulative, each point is simply the maximum
+over that minute data.
+
+\paragraph{Rows and columns.} The top row shows one random seed, i.e.\ what a real
+simulation looks like. The bottom row shows the median over all seeds, i.e.\ the general
+pattern. The median is computed separately for each minute, so it does not correspond to any
+particular simulation. The columns are the first and the last episode.
+
+\paragraph{Range of the y-axis.} With an automatic y-axis, the range might be so small that
+a tiny change of one or two vehicles looks like a big spike. Therefore, we set it ourselves. It
+always starts at 0, and its maximum depends on the attribute:
+\begin{itemize}
+  \item \textbf{Counts} (vehicles in the network, halting, waiting) \textbf{and cumulative
+    counts} (teleports):
+    \begin{equation}
+      y_{\max} = \max\left(0.025 \cdot N_{\max},\; \max_i\, y_i\right)
+      \label{eq:sv-ymax}
+    \end{equation}
+    where $N_{\max}$ is the highest demand (2000 agents, so the first term is 50 vehicles)
+    and $y_i$ are all the values shown in the plot. In other words, the axis covers at least
+    2.5\% of the highest demand, and more only if the data needs it.
+  \item \textbf{Mean speed:} it has a known limit, so the maximum is the highest speed limit
+    in the network (13.89~m/s, i.e.\ 50~km/h).
+\end{itemize}
+The range is the same in all the panels of a plot, so they can be compared directly.
+
+\subsection{Does congestion build up over the hour?}
+
+% Plots: r/scenario_validation/scenario_validation.qmd
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot1_running.png}
+  \caption{Vehicles in the network over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-running}
+\end{figure}
+
+After the warm-up, the number of vehicles in the network goes up and down, but it has no
+upward trend in any congestion regime (Figure~\ref{fig:sv-running}). A higher demand moves
+the line up, but it does not make it climb. This holds even in the first episode, with random
+routes.
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot2_halting.png}
+  \caption{Halting vehicles over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-halting}
+\end{figure}
+
+The halting vehicles show the same pattern (Figure~\ref{fig:sv-halting}). In the
+representative seed, with high congestion and random routes, queues do form at some moments.
+The first one dissolves after a few minutes. The last one appears just before the departures
+end, so the plot does not show how it evolves. It is not visible in the median, so it is not
+the general pattern.
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot3_mean_speed.png}
+  \caption{Mean speed in the network over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-speed}
+\end{figure}
+
+The mean speed does not decrease over the hour either (Figure~\ref{fig:sv-speed}). It only
+drops temporarily, at the same moments as the queues above.
+
+In the three plots, the last episode is better than the first one: there are fewer vehicles in
+the network, fewer of them are halting, and they drive faster. The difference is largest with
+high congestion. The demand is exactly the same in both episodes, so the difference comes only
+from the route choice: it does matter in this scenario, and the agents learn to use the network
+better.
+
+Creating a network and a demand where congestion builds up over time is not trivial. For example, it
+does not seem to build up in the thesis of Mari Paz either (see Figure~\ref{fig:rational-maripaz} in
+Section~\ref{sec:rational-route-times}).
+
+\subsection{Is the demand too high?}
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot4_waiting.png}
+  \caption{Vehicles waiting to enter the network over time, by congestion regime (number of
+    agents in parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-waiting}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{plot5_teleports.png}
+  \caption{Cumulative teleports over time, by congestion regime (number of agents in
+    parentheses). The shaded area is the warm-up.}
+  \label{fig:sv-teleports}
+\end{figure}
+
+No. Only a few vehicles wait to enter the network, and they do not accumulate
+(Figure~\ref{fig:sv-waiting}). There are no teleports in any congestion regime, neither with
+random nor with learned routes (Figure~\ref{fig:sv-teleports}; the lines overlap at 0).
+
+\subsection{Evaluating cost-rank flipping}
+\label{sec:sv-flipping}
+
+The free-flow shortest path of an OD pair is its fastest route when the network is empty. With low
+demand, we expect many drivers to choose it. As the demand rises, this route gets congested, other
+routes become more attractive, and the share of drivers on it should decrease. We call this
+\textbf{cost-rank flipping}: congestion changes the ranking of the routes. Without it, the problem would be
+trivial, because the best route would be the same at any demand.
+
+\paragraph{How we measure it.} We compare a low demand (1300 agents) with a high demand (2000
+agents), using the routes chosen in the last episode:
+\begin{itemize}
+  \item \textbf{Same OD pairs:} for each seed, both demands have the same OD pairs and the same
+    routes, so the demand is the only difference between them.
+  \item \textbf{Only drivers with a choice:} we exclude the OD pairs with only one route, because
+    their drivers are always on the free-flow shortest path.
+  \item \textbf{Mean over seeds:} we compute the share of drivers for each seed, and then take the
+    mean over the three seeds.
+\end{itemize}
+
+\paragraph{What we expect to see.}
+\begin{itemize}
+  \item \textbf{Between the lines:} with flipping, the line of the high demand is below the line of
+    the low demand.
+  \item \textbf{Over the hour (left to right):} if congestion propagated over time, the share would
+    decrease in the later intervals, because their drivers would find more congestion.
+\end{itemize}
+
+% Plots: r/flipping_validation/flipping_validation.qmd
+\begin{figure}[H]
+  \centering
+  \plot{flipping_validation}{plot1_share_shortest_path.png}
+  \caption{Share of drivers on the free-flow shortest path in the last episode, by departure
+    interval and demand (number of agents in parentheses). Each point is a group of 10 intervals
+    (5 minutes), and the mean over three seeds.}
+  \label{fig:sv-flipping}
+\end{figure}
+
+% Table generated by r/flipping_validation/flipping_validation_quant.qmd
+\begin{table}[H]
+  \centering
+  \caption{Share of drivers on the free-flow shortest path in the last episode, by seed and demand,
+    with all the departure intervals together. The change is in percentage points (pp).}
+  \label{tab:sv-flipping}
+  \tableinput{flipping_validation}{quant1_share_shortest_path.tex}
+\end{table}
+
+There are signs of flipping, but they are modest. The share is lower with high demand in the three
+seeds, on average 55.4\% instead of 60.2\%, i.e.\ 4.8 percentage points less
+(Table~\ref{tab:sv-flipping}). The size of the change depends a lot on the seed: from almost
+nothing (0.7 points) to 9.9 points. By departure interval, the line of the high demand is clearly
+below in 8 of the 12 groups, and in the other 4 both lines are practically equal
+(Figure~\ref{fig:sv-flipping}).
+
+Over the hour, the share goes up and down, but it does not decrease with either demand. This agrees
+with the previous plots: congestion does not propagate over time in this scenario.
+
+\subsection{Conclusion}
+
+The scenario is therefore not trivial in terms of routes, since learning reduces congestion,
+but it is undemanding in terms of time: the agents do not face a congestion that propagates
+and changes throughout the hour. There is room to make it harder, in two ways:
+\begin{itemize}
+  \item \textbf{A higher demand}, as long as the simulation can still handle it with random routes,
+    without teleports.
+  \item \textbf{A departure peak}, instead of departures spread evenly over the hour, so that
+    queues build up during the peak and dissolve afterwards.
+\end{itemize}
+
+\subsection{Discarded ideas}
+\label{sec:sv-discarded}
+
+\subsubsection*{Idea 1: Distribution of the travel times of each route}
+
+The idea was to draw, for one seed, one
+panel per OD pair with the distribution (kernel density estimation, KDE) of the travel times of each
+of its routes. In a completely trivial scenario the agents do not affect each other, so all the
+trips on a route take practically the same time and its distribution is very narrow. This tells us
+which data to pool:
+\begin{itemize}
+  \item \textbf{All the departure intervals:} in a trivial scenario, the travel time of a route does
+    not depend on when the agent departs. There are no traffic lights in this network, so the
+    differences come from the congestion, i.e.\ from the route choices of the other agents.
+  \item \textbf{All the episodes:} this choice is less clear, because the agents choose their routes
+    at random in the first episodes and with the learned policies in the last ones. However, in a
+    trivial scenario the travel times would be the same under any route choice strategy, so all the
+    episodes can be pooled.
+\end{itemize}
+
+% Static figure: the code that generated it was removed from scenario_validation.qmd
+\begin{figure}[H]
+  \centering
+  \plot{scenario_validation}{discarded_route_travel_times.png}
+  \caption{Distribution of the travel times of each route, by OD pair, for seed 94 and high
+    congestion (2000 agents). All the episodes and departure intervals are pooled. The x-axis stops at
+    the 95th percentile of the travel times.}
+  \label{fig:sv-kde}
+\end{figure}
+
+The plot (Figure~\ref{fig:sv-kde}) can be read in three ways:
+\begin{itemize}
+  \item \textbf{Wide distributions:} a good sign, because the travel time of the route varies, i.e.\
+    the agents affect each other.
+  \item \textbf{No overlap between the routes:} a bad sign, because the same route is always the
+    fastest, so there is no cost-rank flipping.
+  \item \textbf{Overlap between the routes:} no conclusion, as explained below.
+\end{itemize}
+
+\paragraph{Why the overlap does not tell us much about flipping.} Flipping is about which route is
+faster \emph{at the same moment}. The distributions lose this information, because they pool trips
+from different episodes and departure intervals: they show which travel times each route has had, but
+not when. The problem is that the travel times of the routes may be positively correlated, i.e.\ when
+one route is slow, the others are slow too. This can happen because they share some roads, or because
+the whole network is more congested at that moment.
+
+For example, take two routes, A and B, at two different moments:
+\begin{center}
+  \begin{tabular}{lrrl}
+    \toprule
+    Moment & Route A & Route B & Fastest \\
+    \midrule
+    Low congestion  & 80 s  & 90 s  & A \\
+    High congestion & 120 s & 130 s & A \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+The distributions overlap, since A goes from 80 to 120 seconds and B from 90 to 130. However, A is
+always 10 seconds faster, so there is no flipping. If the travel times were not correlated, B could be
+the fastest at some moments, and the distributions could look exactly the same. Therefore, the overlap
+is necessary for flipping, but it does not prove it.
+
+\paragraph{Possible improvement: colour the trips by episode.} To see whether the travel times are
+correlated, we could also draw the points behind each distribution, i.e.\ the individual trips. We
+would first group the episodes (e.g.\ in intervals of 20 episodes), and then colour each point by its
+episode group:
+\begin{itemize}
+  \item \textbf{Positive correlation:} the points of an episode group are on the same side in all the
+    routes, e.g.\ the first episodes are on the slow side of every distribution.
+  \item \textbf{No correlation:} an episode group is on the slow side in some routes, and on the fast
+    side in others. This would be a sign of flipping.
+\end{itemize}
+This would only be an approximation, because each group still pools 20 episodes and all the departure
+intervals, so we would not compare the routes at exactly the same moment. We have not implemented it.
+
+\paragraph{Quantitative metric: overlap of the fastest route.} The idea was to summarise the plot in a
+single number per congestion regime. In a good scenario, the fastest route of an OD pair is not
+isolated: its distribution overlaps with the distribution of at least one other route. To check it:
+\begin{enumerate}
+  \item \textbf{Fastest route:} for each OD pair, we take the route with the lowest median travel time.
+  \item \textbf{Pairwise distances:} we compute the Hellinger distance between the distribution of the
+    fastest route and the distribution of each of the other routes. It measures how different two
+    distributions are, from 0 (identical) to 1 (no overlap).
+  \item \textbf{One value per OD pair:} we take the minimum of these distances, i.e.\ the distance to
+    the closest route. A value close to 0 means that at least one route competes with the fastest one.
+    A value close to 1 means that the fastest route is isolated.
+  \item \textbf{One value per run:} we take the median over the OD pairs.
+  \item \textbf{One value per congestion regime:} we take the median over the runs (seeds).
+\end{enumerate}
+This metric includes all the seeds, but it has the same problem as the plot: it measures the overlap,
+which does not prove that there is flipping.
+
+\paragraph{Why we discarded it.} In most of the OD pairs the distributions do overlap, so the plot
+does not tell us whether there is flipping. In addition, it only shows one seed, and each seed has
+different OD pairs.
+
+\subsubsection*{Idea 2: Changes of the best route from one episode to the next}
+
+An agent departs at the same time
+in every episode, so it always faces the same decision. If the best route is always the same, learning
+is trivial. If it changes, it is because the other agents have chosen other routes. The idea was to
+count, for each OD pair and departure interval, how many times the best route changes from one episode
+to the next.
+
+To know the best route we need the cost of all the routes, but at a given moment the drivers only use
+some of them. Therefore, we computed the cost of every route from the table of link costs, by adding
+up the travel times of its edges.
+
+\paragraph{Why we discarded it.} It depends on too many decisions, which make it hard to explain and may
+influence the result:
+\begin{itemize}
+  \item \textbf{Estimated costs:} the cost of a route that nobody chose is an estimate, not a travel
+    time that a driver has experienced.
+  \item \textbf{Minimum difference:} two similar routes can swap because of the error of the
+    estimate (typically 3 to 7 seconds). We have to decide from how many seconds a change counts.
+  \item \textbf{Episodes:} the best route changes less as the agents settle, so the result depends on
+    which episodes we use and how we group them. In addition, each run finishes at a different
+    episode.
+  \item \textbf{End of the simulation:} the last cars are still driving after the last interval of the
+    table, so we have to decide which cost to use for their last edges.
+\end{itemize}
+In addition, the number of changes has no clear meaning by itself: it is only useful to compare demands or scenarios.
+
+\subsubsection*{Idea 3: Travel times after learning compared with free flow travel times}
+
+The idea was to take the last episode, where the agents have already learned, and compute how much longer
+the trips take on average than on the free-flow shortest path (free-flow travel time) of their OD pair.
+For example, a ratio of
+1.5 would mean that the trips take on average 50\% longer than the free-flow shortest path.
+
+\paragraph{Why we discarded it.} For two reasons:
+\begin{itemize}
+  \item \textbf{No threshold to compare with:} there is no reference value that tells us from which ratio
+    the congestion is high enough, so the ratio alone does not tell us whether the scenario is valid.
+  \item \textbf{It does not help to choose the demand:} the demand is limited by the first episodes, not by
+    the last one. The simulation has to be able to handle it with random routes, without teleports (which
+    distort the travel times) and without very long simulation times. Even if the ratio after learning
+    were low, we could only increase the demand if the simulation tolerated it under random routing.
+\end{itemize}
+
+\subsubsection*{Idea 4: Effective number of routes to evaluate cost-rank flipping}
+
+The idea was to evaluate flipping using the effective number of routes (Section~\ref{sec:n-eff}) as an alternative to
+the share of drivers on the free-flow shortest path (Section~\ref{sec:sv-flipping}).
+The intuition behind it is that as demand rises, some drivers leave the free-flow shortest path and take other routes, so the traffic
+would be more spread out, and the effective number of routes would be higher.
+
+\paragraph{Why we discarded it.} A smaller percentage on the free-flow shortest path under higher demands, 
+does not directly imply that route flows are more spread (higher entropy). For example, take an OD pair 
+with two routes, where A is the free-flow shortest path:
+\begin{center}
+  \begin{tabular}{lrrr}
+    \toprule
+    Demand & Route A & Route B & $N_{\text{eff}}$ \\
+    \midrule
+    Low  & 80\% & 20\% & 1.65 \\
+    High & 20\% & 80\% & 1.65 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+We get a smaller percentage of drivers on the free-flow shortest path (clear sign of flipping), but the effective
+number of routes is exactly the same.
