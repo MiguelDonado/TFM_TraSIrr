@@ -10,9 +10,9 @@ write_sumo_conf(...)
 
 write_meandata_file(...)
     Generates the additional XML file that instructs SUMO to collect
-    per-edge traffic data (entered vehicle count and density) aggregated
-    over fixed time intervals. Required for the edgedata output used in
-    the TDSP link cost table.
+    per-edge traffic data (entered vehicle count, density and mean speed)
+    aggregated over fixed time intervals. Required for the edgedata output
+    used in the TDSP link cost table (density) and in the spatial analyses.
 """
 
 from lxml import etree
@@ -26,7 +26,7 @@ def write_meandata_file(output_path, edgedata_file, time_interval):
         f.write(f"\t\tfile='{edgedata_file}'\n")
         f.write(f"\t\tperiod='{time_interval}'\n")
         f.write(f"\t\texcludeEmpty='true'\n")
-        f.write(f"\t\twriteAttributes='entered density'/>\n")
+        f.write(f"\t\twriteAttributes='entered density speed'/>\n")
         f.write("</additional>\n")
 
 

@@ -4,9 +4,10 @@
 source: spatial_comparison_qualitative
 single_run: true
 param_files:
-  network_stem.txt: network        # used in path.qmd to build the network geometry
+  network_stem.txt: network        # used in path.qmd and density.qmd to build the network geometry
+  warm_up_time.txt: warm_up_time   # used in density.qmd to exclude the warm-up of the network
 artifacts:
-  # link.qmd (sumo-gui replay) inputs
+  # link.qmd (sumo-gui replay) and density.qmd (density map) inputs
   bm_edgedata.parquet:    processed/edgedata.parquet
   dua_edgedata.parquet:   DUE/duaIterate/edgedata/edgedata.parquet
   times_interval.parquet: environment/times_interval.parquet

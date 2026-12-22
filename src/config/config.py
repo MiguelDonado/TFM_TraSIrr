@@ -209,6 +209,16 @@ class Config:
     stimulus_tau: float = 0.0
 
     #####################
+    # Same OD pairs at every demand level
+    #####################
+    # By default (0), the OD pairs are generated with n_agents, so the same seed gives
+    # different OD pairs at different demands.
+    # If > 0, they are always generated as if there were this number of agents. Then, for a
+    # given seed, the OD pairs, their weights and their routes are the same at every demand,
+    # and only the number of agents sampled from them (n_agents) changes.
+    od_reference_agents: int = 0
+
+    #####################
     # Custom demand (toy networks / manual OD control)
     #####################
     # When non-empty, replaces randomTrips-based OD generation (generate_agents)

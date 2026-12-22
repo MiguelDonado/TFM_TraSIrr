@@ -81,7 +81,9 @@ out <- list(
   plot2           = list(path = file.path(fig_dir, "plot2_convergence_plot.png"),                  width = 12,   height = 6),
   plot3           = list(path = file.path(fig_dir, "plot3_qualitative_route_flow_evolution.png"),  width = 12,   height = 6),
   relevant_routes = list(path = file.path(fig_dir, "relevant_routes.png"),                         width = 10.7, height = 9.12),
-  table1          = list(path = file.path(fig_dir, "quantitative_table.txt"))
+  table1          = list(path = file.path(fig_dir, "quantitative_table.txt")),
+  # Same table in LaTeX
+  latex_table1    = list(path = file.path(fig_dir, "quantitative_table.tex"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -99,8 +101,9 @@ data <- load_rq_data("waiting_time_aversion")
 
 ```{r}
 #| label: random_seed
-# Randomly select 1 seed 
-random_seed <- pick_representative_seeds(data$bm_rgap, n = 1)
+# Fixed seed: the representative agent (agent_169) and the OD pair below were chosen
+# for it. Not every seed has an OD pair that meets the conditions (e.g. seed 5 has none)
+random_seed <- "23"
 ```
 
 ```{r}
@@ -703,6 +706,21 @@ latex_quantitative_table <- typical_perceptions |>
 ) 
 
 write.table(latex_quantitative_table, file = out$table1$path)
+
+# LaTeX version (shares in %)
+# A route is NA if nobody chose it in the last episode of any phi: its share is 0
+latex_quantitative_table |>
+  mutate(across(c(`0`, `5`, `10`), \(share) 100 * coalesce(share, 0))) |>
+  select(
+    "Path"                            = path_id,
+    "Median $PT_r$ (s)"               = median_PT,
+    "Median $WT_r$ (s)"               = median_WT,
+    "Share, $\\phi = 0$ (\\%)"        = `0`,
+    "Share, $\\phi = 5$ (\\%)"        = `5`,
+    "Share, $\\phi = 10$ (\\%)"       = `10`
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 1, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_table1$path)
 ```
 
 ```{r}
@@ -819,7 +837,7 @@ ggplot(
 ) +
   labs(
     title = "Waiting-time sensitivity changes route-choice patterns",
-    subtitle = "Route-share trajectories for a representative OD under two levels of waiting-time sensitivity."
+    subtitle = "Route-share trajectories for a representative OD under three levels of waiting-time sensitivity."
   )
 
 save_plot(out$plot3)

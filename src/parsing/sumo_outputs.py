@@ -10,7 +10,7 @@ parse_aggregated_data statistics.xml       episode-level scalar metrics
 parse_summary         summary.xml          time, running, halting, mean_speed, waiting, teleports
 parse_vehroute        vehroute.xml         vehicle_id, edge, exit_times
 parse_trips_info      tripsinfo.xml        vehicle_id, duration, time_loss, waiting_time
-parse_edgedata        edgedata.xml         edge, interval, density, entered
+parse_edgedata        edgedata.xml         edge, interval, density, entered, speed
 
 XPath expressions for aggregated, summary, vehroute, and tripsinfo are loaded
 from config/config.yaml, keeping queries separate from parsing logic.
@@ -141,6 +141,8 @@ def parse_edgedata(episode, edgedata_path):
                     "edge": edge.get("id"),
                     "entered": edge.get("entered"),
                     "density": edge.get("density"),
+                    # mean speed of the vehicles on the edge (m/s)
+                    "speed": edge.get("speed"),
                 }
             )
     return data

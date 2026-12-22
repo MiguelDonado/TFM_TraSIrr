@@ -247,6 +247,125 @@ to its final route in episode $t$. It is computed in two steps:
 exploring and settle on a route sooner. Agents that never commit get $t_{\text{end}}$, but
 they would commit later (or never).
 
+\subsection{Route flow fluctuation}
+\label{sec:flow-stability}
+% Code: route_share_sd_runs() in r/shared/metrics/route_stability.R
+%       stability_runs, quant2_* in r/memory_level/memory_level_quant.qmd
+
+This metric measures how much the route flows still fluctuate at the end of a run. It looks at
+a window with the last $n = 20$ episodes of each run. Let $f_{odtp,k}$ be the number of agents of
+OD pair $(o,d)$ that depart in interval $t$ and choose path $p$ in episode $k$, and $d_{odt}$ the
+demand of OD pair $(o,d)$ in interval $t$, which is the same in all the episodes. The metric is
+computed in four steps:
+\begin{enumerate}
+  \item \textbf{Share of each path}: in each episode $k$ of the window, divide the flow of path $p$
+    by the demand of its OD pair, both summed over the departure intervals:
+    \begin{equation}
+      s_{odp,k} = \frac{\sum_{t} f_{odtp,k}}{\sum_{t} d_{odt}}
+      \label{eq:stability-share}
+    \end{equation}
+    If nobody chooses the path in an episode, its share is 0.
+  \item \textbf{Per path}: the shares of a path form a vector with $n$ values, one per episode.
+    Compute its mean and its standard deviation over the episodes of the window:
+    \begin{equation}
+      \bar{s}_{odp} = \operatorname{mean}(s_{odp,k}), \qquad
+      \sigma_{odp} = \operatorname{sd}(s_{odp,k})
+      \label{eq:stability-mean-sd}
+    \end{equation}
+  \item \textbf{Per OD pair}: average the standard deviations of its used paths $P_{od}$, i.e.\
+    those with a mean share $\bar{s}_{odp}$ above 1\%:
+    \begin{equation}
+      \sigma_{od} = \frac{1}{|P_{od}|} \sum_{p \in P_{od}} \sigma_{odp}
+      \label{eq:stability-od}
+    \end{equation}
+  \item \textbf{Per run}: average over its OD pairs, weighted by their demand
+    $d_{od} = \sum_{t} d_{odt}$, to get one value per run:
+    \begin{equation}
+      \text{FF} =\frac{\sum_{(o,d)} d_{od}\, \sigma_{od}}{\sum_{(o,d)} d_{od}}
+      \label{eq:flow-stability}
+    \end{equation}
+\end{enumerate}
+
+\textbf{How to read it.} It is reported in percentage points. A value of 1.5 means that the share of
+a used path typically deviates 1.5 percentage points from its mean (e.g.\ between 38.5\% and 41.5\%
+for a mean share of 40\%). The lower the value, the more stable the flows, and 0 means that they do
+not change at all.
+
+\textbf{Why is it computed this way?}
+\begin{itemize}
+  \item \textbf{Shares instead of flows}: the standard deviation of a flow depends on how much
+    traffic the path carries. A path with 300 vehicles that fluctuates by 10\% has a standard
+    deviation of 30, and one with 20 vehicles that fluctuates by 50\% has one of 10. The first one
+    would look less stable, although it is more stable relative to its size.
+  \item \textbf{Only the used paths}: paths that nobody uses have a standard deviation close to 0,
+    so including them would lower the average of the OD pair. 
+    For example, two paths with a standard deviation of 0.10 have an average of 0.10,
+    but with four more unused paths it would be 0.03.
+  \item \textbf{Weighted by demand}: in an OD pair with few vehicles, a single driver who changes
+    path moves the shares a lot, so their standard deviations are easily large. Without the weights,
+    such an OD pair would influence the value of the run as much as one with many vehicles.
+\end{itemize}
+
+\textbf{Trend test.} The value of each run can be used as the output variable of a trend test, to
+check whether the route flows fluctuate less as the memory level increases. The test is the
+Spearman correlation (Section~\ref{sec:spearman}) with its permutation test
+(Section~\ref{sec:perm-spearman}).
+
+\subsection{Route distance}
+\label{sec:route-distance}
+% Code: jaccard_distance() in src/utils/route_distance.py
+
+This metric measures the physical overlap between two routes of the same OD pair, i.e.\ how much road
+they share. No study of this report uses it yet.
+
+\textbf{Intuition.} Imagine that we paint both routes on the map. How much of the painted road is shared by both? That fraction is the Jaccard similarity
+$J(A,B)$. The distance $d(A,B)$ is the rest.
+
+\textbf{Formula.} Let $L_A$ and $L_B$ be the lengths of routes $A$ and $B$, and $L_{AB}$ the length of
+the edges that are in both:
+\begin{equation}
+  J(A,B) = \frac{L_{AB}}{L_A + L_B - L_{AB}},
+  \qquad
+  d(A,B) = 1 - J(A,B)
+  \label{eq:route-distance}
+\end{equation}
+In the denominator, $L_{AB}$ is subtracted because $L_A + L_B$ counts the shared edges twice.
+
+\textbf{Example.} Let $L_A = L_B = 1000$~m and $L_{AB} = 800$~m. Then:
+\[
+  J(A,B) = \frac{800}{1000 + 1000 - 800} = 0.67,
+  \qquad
+  d(A,B) = 1 - 0.67 = 0.33
+\]
+
+\textbf{Why the length and not the number of edges?} If we counted edges, an edge of 20~m would weigh
+as much as one of 2~km. 
+
+For instance, JanuX\footnote{\url{https://github.com/COeXISTENCE-PROJECT/JanuX}},
+a tool developed by the research team at Jagiellonian University in Kraków to generate routes, 
+has an option to select diverse routes that also uses the Jaccard distance,
+the inconvenient is that it is based on the number of edges.
+
+\textbf{Why a pairwise metric and not a set-based one?} Our question is whether two routes are
+similar, which is about a pair, thats why we choose a pairwise metric. Set-based metrics instead 
+consider a set of routes: how much a route overlaps with the rest of its route set.   
+Also, from the pairwise distances we could recover something similar to the set based distance if we wanted, 
+by taking the minimum of the pairwise distances of one route to all the others in the set.
+\textbf{What it is useful for.} If two routes overlap a lot, we expect them to have similar travel
+times, so choosing between them hardly matters. The opposite is not true: two routes with similar
+travel times do not need to overlap, e.g.\ two parallel streets.
+
+\textbf{Limitation and alternatives.} Two routes along parallel streets have $d = 1$, although we might
+also want to consider them similar. There are other types of distances, but they have their own
+disadvantages:
+\begin{itemize}
+  \item \textbf{Sequence-based} (e.g.\ Levenshtein): they take into account the order of the edges, but
+    ignore their length.
+  \item \textbf{Geometric} (e.g.\ Hausdorff, Fr\'echet): they measure how close the routes are in space,
+    so they would detect the parallel streets. However, a single detour can determine the whole value.
+\end{itemize}
+We consider the Jaccard distance by length the best option for our goal: to detect routes that share so
+much road that we expect their travel times to be similar too.
 \subsection{Delta and winning margin}
 \label{sec:margin}
 % Code: compute_deltas in r/spatial_comparison_quantitative/path.qmd (step 1)
@@ -487,19 +606,26 @@ each seed: within a seed, only the explanatory variable changes (same OD matrix 
 \label{sec:perm-spearman}
 % Code: spearman_permutation_test() in r/shared/metrics/trend_test.R
 
-This test is used in the learning rate study (Section~\ref{sec:learning-rate}). It checks
-whether the trend between the learning rate (explanatory variable) and an output variable
-could be just chance. It is applied with five output variables: the final R-gap, the
-final episode, the route spread (Section~\ref{sec:route-spread}), the commitment time
-(Section~\ref{sec:commitment-time}), and the share on the free-flow shortest path.
+This test checks whether the trend between an explanatory variable and an output variable could be
+just chance.
+
+\textbf{Where it is used.}
+\begin{enumerate}
+  \item \textbf{Learning rate} (Section~\ref{sec:learning-rate}): final R-gap, final episode, route
+    spread (Section~\ref{sec:route-spread}), commitment time (Section~\ref{sec:commitment-time}),
+    and share on the free-flow shortest path.
+  \item \textbf{Memory level} (Section~\ref{sec:memory-level}): route flow fluctuation (Section~\ref{sec:flow-stability}).
+\end{enumerate}
+
+\textbf{Hypotheses.}
 \begin{itemize}
-  \item $H_0$: within a seed, the learning rate has no effect on the output variable.
-  \item $H_1$: within a seed, the output variable rises with the learning rate (R-gap,
-    route spread), or falls with it (final episode, commitment time, share on the
-    free-flow shortest path).
+  \item $H_0$: within a seed, the explanatory variable has no effect on the output variable.
+  \item $H_1$: within a seed, the output variable rises (increasing) or falls (decreasing) with the
+    explanatory variable.
 \end{itemize}
 
-\textbf{Intuition.} If $H_0$ is true, which run got which learning rate is arbitrary, and
+\textbf{Intuition.} If $H_0$ is true, which run got which value of the explanatory variable (e.g.\
+which learning rate) is arbitrary, and
 we could shuffle the values of the output variable among the runs of a seed. We only
 shuffle them within a seed, never between seeds, to control for the seed, since it may
 influence the output variable (e.g.\ some OD matrices are harder and give higher R-gaps at
@@ -509,7 +635,7 @@ that distribution.
 
 \begin{enumerate}
   \item \textbf{Per seed}: compute the Spearman correlation $\rho_s$
-    (Section~\ref{sec:spearman}) between the learning rate and the output variable,
+    (Section~\ref{sec:spearman}) between the explanatory variable and the output variable,
     over the runs of seed $s$.
   \item \textbf{Test statistic}: average the correlations over the $S$ seeds:
     \begin{equation}
@@ -520,15 +646,14 @@ that distribution.
     output variable among its runs, and compute $T$ again. Repeat this $B = 1\,000$
     times, which gives $T_1, \dots, T_B$.
   \item \textbf{p-value}: compute the share of those means that are at least as extreme
-    as the observed one. The direction depends on the output variable:
+    as the observed one, in the direction of the claim:
     \begin{itemize}
-      \item \textbf{Increasing} (final R-gap, route spread): at least as high,
+      \item \textbf{Increasing}: at least as high,
         \begin{equation}
           p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \ge T\bigr]}{B + 1}
           \label{eq:perm-spearman-pvalue-inc}
         \end{equation}
-      \item \textbf{Decreasing} (final episode, commitment time, share on the free-flow
-        shortest path): at least as low,
+      \item \textbf{Decreasing}: at least as low,
         \begin{equation}
           p = \frac{1 + \sum_{b=1}^{B} \mathbf{1}\bigl[T_b \le T\bigr]}{B + 1}
           \label{eq:perm-spearman-pvalue-dec}
@@ -538,7 +663,7 @@ that distribution.
 \end{enumerate}
 
 \textbf{How to read it.} A small p-value (below 0.05) means that such a high (or low) mean
-correlation would rarely appear by chance, so the learning rate does affect the output
+correlation would rarely appear by chance, so the explanatory variable does affect the output
 variable in the direction of the claim.
 
 \subsection{Spearman correlation with two explanatory variables}

@@ -51,6 +51,12 @@ source(file = here("r","shared","congestion_regime.R"))
 
 # Load convergence metrics (did it converge to DUE?)
 source(file = here("r","shared","metrics","convergence.R"))
+
+# Load route stability metric (do route flows settle down?)
+source(file = here("r","shared","metrics","route_stability.R"))
+
+# Load trend metrics (does the result rise or fall with the memory level?)
+source(file = here("r","shared","metrics","trend_test.R"))
 ```
 
 ```{r}
@@ -60,7 +66,10 @@ fig_dir <- here("r","memory_level","figures")
 out <- list(
   quant1       = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
   # Same table in LaTeX, to include in the analysis report
-  latex_quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex"))
+  latex_quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex")),
+  quant2_means = list(path = file.path(fig_dir, "quant2_route_flow_stability.txt")),
+  quant2       = list(path = file.path(fig_dir, "quant2_spearman_stability.txt")),
+  latex_quant2 = list(path = file.path(fig_dir, "quant2_spearman_stability.tex"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -102,23 +111,216 @@ pct_converged_seeds <- data$bm_rgap |>
 pct_converged_seeds
 write.table(pct_converged_seeds, file = out$quant1$path)
 
-# LaTeX version
+# LaTeX version, shorter: 1 row per regime, pooling its memory levels (all of them
+# converge). The .txt keeps 1 row per memory level.
 # linesep = "": otherwise kable adds extra space every 5 rows
 pct_converged_seeds |>
+  summarise(
+    n_memory_levels = n(),
+    n_runs          = sum(n_runs),
+    n_converged     = sum(n_converged),
+    pct_converged   = 100 * n_converged / n_runs,
+    min_rgap        = min(min_rgap),
+    max_rgap        = max(max_rgap),
+    .by = congestion_regime
+  ) |>
   select(
-    "Congestion regime"         = congestion_regime,
-    "Memory level"              = memory_level,
-    "Seeds"                     = n_runs,
-    "Converged"                 = n_converged,
-    "$P_{\\text{seeds}}$ (\\%)" = pct_converged,
-    "Min R-gap (\\%)"           = min_rgap,
-    "Max R-gap (\\%)"           = max_rgap
+    "Congestion regime" = congestion_regime,
+    "Memory levels"     = n_memory_levels,
+    "Runs"              = n_runs,
+    "Converged"         = n_converged,
+    "Converged (\\%)"   = pct_converged,
+    "Min R-gap (\\%)"   = min_rgap,
+    "Max R-gap (\\%)"   = max_rgap
   ) |>
   knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
   writeLines(out$latex_quant1$path)
 ```
 
 ```{r}
+#| label: stability_runs
 
+# Route flow stability of each run: how much the route shares fluctuate over the
+# final 20 episodes, in percentage points (pp). See route_share_sd_runs().
+# E.g. 1.5: the share of a used route typically deviates 1.5 pp from its mean.
+#
+# Grouping:
+#   Input (flow_paths):               1 row per run_id x OD x time interval x path x episode
+#   -> route_share_sd_runs()          1 row per run_id (metric that summarizes the stability of the run)
+stability_runs <- data$flow_paths |>
+  # To keep the main parameters of each run (seed, memory_level, n_agents) so that 
+  # we can later compute spearman correlation and permutation test
+  distinct(run_id, seed, memory_level, n_agents) |>
+  left_join(
+    route_share_sd_runs(data$flow_paths, n_episodes = 20, min_share = 0.01),
+    by = "run_id"
+  ) |>
+  mutate(
+    congestion_regime = make_congestion_regime(n_agents),
+    memory_level      = as.numeric(memory_level),
+    route_share_sd    = 100 * route_share_sd
+  )
+
+stability_runs
+```
+
+```{r}
+#| label: quant2_stability_means
+
+# Mean fluctuation at each memory level, to see the size of the values.
+#
+# Grouping:
+#   Input (stability_runs):                   1 row per run_id
+#   1. by congestion_regime and memory_level: mean over seeds
+#                                             -> 1 row per regime x memory level
+stability_means <- stability_runs |>
+  summarise(
+    n_seeds             = n(),
+    mean_route_share_sd = mean(route_share_sd),
+    .by = c(congestion_regime, memory_level)
+  ) |>
+  arrange(congestion_regime, memory_level)
+
+stability_means
+write.table(stability_means, file = out$quant2_means$path)
+```
+
+```{r}
+#| label: quant2_spearman_stability_seeds
+
+# Claim (plot 3): lower memory level -> route flows fluctuate more.
+#
+# Step 1: Spearman correlation between memory level and fluctuation, per seed.
+# rho = -1: in that seed, the fluctuation always decreases with the memory level.
+#
+# Grouping:
+#   Input (stability_runs):            1 row per run_id
+#   1. by congestion_regime and seed:  Spearman across its memory levels
+#                                      -> 1 row per regime x seed
+spearman_stability_seeds <- stability_runs |>
+  spearman_per_seed(param = memory_level, value = route_share_sd, group_vars = "congestion_regime")
+
+spearman_stability_seeds
+```
+
+```{r}
+#| label: quant2_spearman_stability_summary
+
+# Step 2: Average and median of the per-seed correlations.
+# Mean close to -1: the fluctuation decreases with the memory level in almost all seeds.
+#
+# Grouping:
+#   Input (spearman_stability_seeds):  1 row per regime x seed
+#   1. by congestion_regime:           mean and median of rho over seeds
+#                                      -> 1 row per regime
+spearman_stability_summary <- spearman_stability_seeds |>
+  summarise(
+    n_seeds    = n(),
+    mean_rho   = mean(rho),
+    median_rho = median(rho),
+    .by = congestion_regime
+  )
+
+spearman_stability_summary
+```
+
+```{r}
+#| label: quant2_spearman_stability_test
+
+# Step 3: Within-seed permutation test (H0: memory level has no effect).
+# Small p-value: a mean rho this low is unlikely to be just chance.
+#
+# Grouping:
+#   Input (stability_runs):            1 row per run_id
+#   1. by congestion_regime and seed:  shuffle the fluctuations, compute Spearman
+#   2. by congestion_regime:           mean rho over seeds
+#   Repeat 1-2 n_perm times, and compare with the observed mean rho
+#                                      -> 1 row per regime (p_value, n_as_extreme...)
+spearman_stability_test <- stability_runs |>
+  spearman_permutation_test(
+    param      = memory_level,
+    value      = route_share_sd,
+    group_vars = "congestion_regime",
+    direction  = "decreasing"
+  )
+
+spearman_stability_test
+```
+
+```{r}
+#| label: quant2_stability_diff_seeds
+
+# Magnitude: Spearman only says the fluctuation decreases, not by how much.
+#
+# Step 1: Difference in fluctuation between the highest and the lowest memory
+# level, per seed (in percentage points).
+# Negative: in that seed, the fluctuation is lower at the highest memory level.
+# E.g. -1: if the share of a used route typically deviates 1.7 pp from its mean at
+# the lowest memory level, at the highest one it only deviates 0.7 pp (0.7 - 1.7 = -1).
+#
+# Grouping:
+#   Input (stability_runs):            1 row per run_id
+#   1. by congestion_regime and seed:  value at max memory - value at min memory
+#                                      -> 1 row per regime x seed
+stability_diffs <- stability_runs |>
+  summarise(
+    diff = route_share_sd[which.max(memory_level)] - route_share_sd[which.min(memory_level)],
+    .by = c(congestion_regime, seed)
+  )
+
+stability_diffs
+```
+
+```{r}
+#| label: quant2_stability_diff_summary
+
+# Step 2: Median of the per-seed differences.
+# E.g. -0.7: in the typical seed, the shares fluctuate 0.7 pp less at the
+# highest memory level than at the lowest.
+#
+# Grouping:
+#   Input (stability_diffs):  1 row per regime x seed
+#   1. by congestion_regime:  median of diff over seeds
+#                             -> 1 row per regime
+stability_diff_summary <- stability_diffs |>
+  summarise(
+    median_diff = median(diff),
+    .by = congestion_regime
+  )
+
+stability_diff_summary
+```
+
+```{r}
+#| label: quant2_spearman_stability_table
+
+# Table for the report: summary (step 2), test (step 3) and magnitude together.
+#
+# Grouping:
+#   Input (spearman_stability_summary, spearman_stability_test,
+#          stability_diff_summary):               1 row per regime each
+#   1. join by congestion_regime                  -> 1 row per regime
+spearman_stability_table <- spearman_stability_summary |>
+  left_join(spearman_stability_test, by = "congestion_regime") |>
+  left_join(stability_diff_summary, by = "congestion_regime") |>
+  arrange(congestion_regime)
+
+spearman_stability_table
+write.table(spearman_stability_table, file = out$quant2$path)
+
+# LaTeX version
+# digits: one per column, 3 for the p-value (its minimum is 1 / (n_perm + 1) = 0.001)
+spearman_stability_table |>
+  select(
+    "Congestion regime"     = congestion_regime,
+    "Seeds"                 = n_seeds,
+    "Mean $\\rho$"          = mean_rho,
+    "Median $\\rho$"        = median_rho,
+    "$p$-value"             = p_value,
+    "Median $\\Delta$ (pp)" = median_diff
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = c(0, 0, 2, 2, 3, 2),
+               escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant2$path)
 ```
 

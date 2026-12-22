@@ -134,17 +134,24 @@ def generate_ods(
     if config.custom_od_pairs:
         return generate_ods_custom(n_agents, rng)
 
+    # Number of trips used to generate the OD space. By default, the demand of the run.
+    n_trips = n_agents_post_warmup
+    # Same OD space at every demand: use the reference demand instead (its post-warm-up part)
+    if config.od_reference_agents > 0:
+        reference = config.od_reference_agents
+        n_trips = reference - int(reference * config.warm_up_time / config.end_time)
+
     with tempfile.TemporaryDirectory() as tmpdir:
         trips_file = os.path.join(tmpdir, "trips.xml")
         # Generate random ods for agents
         generate_random_trips(
-            n_agents_post_warmup, trips_file, min_distance_factor, config.seed
+            n_trips, trips_file, min_distance_factor, config.seed
         )
         # OD space
         od_space = parse_ods(trips_file)
         # Restricted/bounded OD space
         restricted_od_space_counter = restrict_od_space(
-            od_space, config.max_size_od_space, n_agents_post_warmup
+            od_space, config.max_size_od_space, n_trips
         )
         # Sample ods for all the agents from the restricted OD space
         od_pairs, unique_ods = sample_ods(

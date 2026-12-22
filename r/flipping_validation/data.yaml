@@ -1,0 +1,14 @@
+# Data pulled from MLflow for flipping_validation (do the drivers leave the free-flow
+# shortest path when the demand rises?).
+# Used by: python scripts/run_analysis.py flipping_validation
+source: flipping_validation
+params: [seed, n_agents, fixed_time_min]
+artifacts:
+  # route chosen by each driver (only the last episode is needed)
+  actions:
+    path: experiences/actions.parquet
+    last_episode_only: true
+  # OD pair and departure time of each driver
+  agents_od: environment/agents_od.parquet
+  # routes of each OD pair (to know which OD pairs have more than one route)
+  od_routes: environment/od_routes.parquet

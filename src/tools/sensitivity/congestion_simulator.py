@@ -29,6 +29,18 @@ duarouter route file (ROUTES_CONGESTION_SIM) and does no rerouting, so numerator
 denominator share the same route geometry. The congestion metric therefore isolates the
 congestion delay accumulated on a fixed route, with no route-choice component.
 
+Why not random routing: the ratio would mix congestion with the choice of longer routes.
+For example, if the shortest path takes 60 s and an agent randomly gets a 90 s route:
+    - Empty network, shortest path     -> ratio = 60 / 60 = 1.0
+    - Empty network, random 90 s route -> ratio = 90 / 60 = 1.5
+The 1.5 would look like congestion, but the agent just took a longer route.
+
+Interpretation: the congestion of the network if everyone selfishly takes the shortest path.
+
+Limitation: it overestimates the congestion of the training episodes, where the agents of an
+OD pair spread over several routes. Therefore, it is useful to compare demand levels, but not
+to find the maximum demand that training can handle.
+
 Used by the sensitivity tools under src/tools/sensitivity/ (e.g.
 plot_congestion_metric.py) to measure congestion at a given demand level.
 Agents are generated externally (via utils.generate_agents) and passed in.
