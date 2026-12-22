@@ -109,6 +109,9 @@ def call_duaIterate():
         DUAITERATE_DUE_EXTRA.trips,
         "--last-step",
         str(config.duaIterate_max_iterations),
+        # Same maximum number of routes as BM (duaIterate's default is 5)
+        "--max-alternatives",
+        str(config.n_routes_per_OD),
         "sumo--step-length",
         str(config.duaIterate_step_length),
         "sumo--vehroute-output",

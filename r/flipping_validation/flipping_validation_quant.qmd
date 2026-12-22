@@ -1,0 +1,146 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "21/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Flipping validation:** Does congestion flip the ranking of the routes, i.e. do the drivers
+leave the free-flow shortest path when the demand rises?
+
+**Quantitative analysis**
+1. Share of drivers on the free-flow shortest path with low and high demand, and its change
+   (in percentage points).
+
+**Data**: One run (run_id) = one simulation = one seed x demand.
+
+**Grouping variables**: Seed
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","flipping_validation","figures")
+out <- list(
+  table1 = list(path = file.path(fig_dir, "quant1_share_shortest_path.txt")),
+  # Same table in LaTeX, to include it in the report
+  latex_table1 = list(path = file.path(fig_dir, "quant1_share_shortest_path.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("flipping_validation")
+```
+
+```{r}
+#| label: n_routes
+
+# Number of routes of each OD pair
+n_routes_df <- data$od_routes |>
+  summarise(n_routes = n_distinct(route_id), .by = c(run_id, origin, dest))
+```
+
+```{r}
+#| label: drivers_with_multiple_routes
+
+# Same drivers as in the plot (flipping_validation.qmd), without the departure time
+# Steps:
+#   1. Join actions and agents_od -> driver, chosen route (last episode) and OD pair
+#   2. Join n_routes_df           -> add the number of routes of its OD pair
+#   3. Remove the drivers with only one route (they can't choose)
+# Output: 1 row per run and driver
+drivers_df <- data$actions |>
+  select(run_id, seed, n_agents, agent_id, action) |>
+  inner_join(
+    select(data$agents_od, run_id, agent_id = id, origin, destination),
+    by = c("run_id", "agent_id")
+  ) |>
+  inner_join(n_routes_df, by = c("run_id", "origin", "destination" = "dest")) |>
+  filter(n_routes > 1)
+```
+
+```{r}
+#| label: quant1_share_seeds
+
+# Claim: the drivers leave the free-flow shortest path (route 0) when the demand rises.
+# Step 1: share of drivers on route 0 with each demand, and its change, for each seed.
+# change < 0: fewer drivers on route 0 with high demand (sign of flipping).
+# Grouping:
+#   Input (drivers_df):     1 row per run and driver
+#   1. by seed and demand:  % of drivers on route 0 -> 1 row per run
+#   2. by seed:             one column per demand, and their difference -> 1 row per seed
+share_seeds <- drivers_df |>
+  summarise(share = 100 * mean(action == 0), .by = c(seed, n_agents)) |>
+  pivot_wider(names_from = n_agents, values_from = share, names_prefix = "share_") |>
+  mutate(change = share_2000 - share_1300) |>
+  # Same order of the columns and rows in every render
+  select(seed, share_1300, share_2000, change) |>
+  arrange(as.numeric(seed))
+
+share_seeds
+
+# Mean share change in the free-flow shortest path
+mean(share_seeds$change)
+```
+
+```{r}
+#| label: quant1_share_table
+
+# Step 2: add the mean over the seeds as the last row (every seed has the same weight).
+# The seeds are kept in the table because the change is very different between them.
+# Grouping:
+#   Input (share_seeds): 1 row per seed
+#   1. all the seeds:    mean -> 1 extra row
+share_table <- share_seeds |>
+  bind_rows(
+    share_seeds |>
+      summarise(across(c(share_1300, share_2000, change), mean)) |>
+      mutate(seed = "Mean")
+  )
+
+share_table
+write.table(share_table, file = out$table1$path)
+
+# LaTeX version (pp: percentage points)
+share_table |>
+  select(
+    "Seed"               = seed,
+    "1300 agents (\\%)"  = share_1300,
+    "2000 agents (\\%)"  = share_2000,
+    "Change (pp)"        = change
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 1, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_table1$path)
+```

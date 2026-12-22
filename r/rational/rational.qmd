@@ -25,6 +25,11 @@ package.
      the R-gap improve at the same time in all the intervals because congestion does not
      propagate over the hour?
 3. Violin plots OD-specific R-gap by Algorithm
+4. Travel time of the 3 most used routes of 2 OD pairs, across episodes (plot 5): 
+   We will mainly focus in the next two aspects:
+   - Last episodes: do the used routes end up with similar travel times (DUE)?
+   - Whole learning process: do the travel times of the routes change? If they were flat, the
+     drivers would not affect each other and the scenario would be trivial.
 
 For more details, check the research questions document and the 
 /home/miguel/6.Projects/Thesis/Docs/Research/Analysis/analysis.md document.
@@ -74,7 +79,8 @@ out <- list(
   plot2b = list(path = file.path(fig_dir, "plot2b_running_heatmap.png"),           width = 12, height = 10),
   plot2c = list(path = file.path(fig_dir, "plot2c_halting_heatmap.png"),           width = 12, height = 10),
   plot3 = list(path = file.path(fig_dir, "plot3_od_rgap_worstcase.png"),           width = 12, height = 6),
-  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6)
+  plot4 = list(path = file.path(fig_dir, "plot4_distribution_final_od_r_gap.png"), width = 12, height = 6),
+  plot5 = list(path = file.path(fig_dir, "plot5_route_travel_times.png"),          width = 16, height = 13)
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -472,6 +478,146 @@ save_plot(out$plot4)
 ```
 
 <!-- The file refined_rgap_by_od is not needed to be analyzed. A plot using this file would not add anything new. -->
+
+# Evolution of paths over time
+```{r}
+#| label: drivers_plot5
+
+# Plot 5: one run (representative seed, highest demand) and its 2 OD pairs with the most
+# drivers.
+# Steps:
+#   1. Join rewards and actions -> travel time and route of each driver, in every episode
+#   2. Join agents_od           -> add its OD pair and departure time
+# Output: 1 row per episode and driver
+highest_demand <- max(as.numeric(data$agents_od$n_agents))
+
+# Data about the agents (od, departure time) for the selected run
+agents_od_run <- data$agents_od |>
+  filter(seed == representative_seeds[1], as.numeric(n_agents) == highest_demand)
+
+# 2 OD pairs with most drivers, with a letter (A = the one with the most drivers), so that
+# the routes of the 2 OD pairs have different names: route 0 of A is not route 0 of B
+top_od_pairs <- agents_od_run |>
+  count(origin, destination, sort = TRUE) |>
+  slice_head(n = 2) |>
+  mutate(od_id = c("A", "B"))
+
+drivers_df <- data$rewards |>
+  select(run_id, episode, agent_id, travel_time = reward) |>
+  inner_join(
+    select(data$actions, run_id, episode, agent_id, route = action),
+    by = c("run_id", "episode", "agent_id")
+  ) |>
+  inner_join(
+    select(agents_od_run, run_id, agent_id = id, origin, destination, departure_time, warm_up_time),
+    by = c("run_id", "agent_id")
+  ) |>
+  # Keeps only the drivers of the 2 OD pairs, and adds their letter
+  inner_join(select(top_od_pairs, origin, destination, od_id), by = c("origin", "destination"))
+```
+
+```{r}
+#| label: drivers_interval
+
+# Add the interval group that each driver belongs to
+# Interval groups cover a width of 15 minutes 
+drivers_with_int <- drivers_df |>
+  mutate(
+    od_pair = paste0(od_id, ": ", origin, " to ", destination),
+    route_label = paste0(od_id, route),
+    # Seconds since the end of the warm-up of the network
+    sec_since_warm_up_net = drivers_df$departure_time - as.numeric(drivers_df$warm_up_time),
+    interval_group = factor(
+      # Convert the seconds into interval of 15-minutes
+      sec_since_warm_up_net %/% (15 * 60),
+      levels = 0:3,
+      labels = c("Min 0-15", "Min 15-30", "Min 30-45", "Min 45-60")
+    )
+  )
+```
+
+```{r}
+#| label: most_used_routes
+
+# The 3 routes of each OD pair with the most drivers in the last episode (all time intervals), if they have at least
+# 5% of the drivers (this is for readability of the plot)
+# Output: 1 row per route. final_share: % of the drivers of the OD pair
+most_used_routes <- drivers_with_int |>
+  filter(episode == max(episode)) |>
+  count(od_pair, route) |>
+  mutate(final_share = 100 * n / sum(n), .by = od_pair) |>
+  slice_max(final_share, n = 3, with_ties = FALSE, by = od_pair) |>
+  filter(final_share >= 5)
+
+most_used_routes
+```
+
+```{r}
+#| label: lines_plot5
+
+# To make the plot readable: only the most used routes, and only the episodes with learning.
+# Grouping:
+#   Input (drivers_with_int):                 1 row per episode and driver
+#   1. by OD pair, interval, route, episode:   mean over the drivers
+routes_df <- drivers_with_int |>
+  semi_join(most_used_routes, by = c("od_pair", "route")) |>
+  filter(episode > exploration_phase_floor) |>
+  summarise(
+    travel_time = mean(travel_time),
+    .by = c(od_pair, interval_group, route, route_label, episode)
+  )
+```
+
+```{r}
+#| label: points_plot5
+# Share of each route in the last episode for each interval
+# Output: 1 row per OD pair, interval and route
+final_share_df <- drivers_with_int |>
+  filter(episode == max(episode)) |>
+  count(od_pair, interval_group, route, route_label) |>
+  mutate(share = 100 * n / sum(n), .by = c(od_pair, interval_group)) |>
+  # Add the travel time (height of the point). It also removes the routes not in the plot
+  inner_join(
+    filter(routes_df, episode == max(episode)),
+    by = c("od_pair", "interval_group", "route", "route_label")
+  )
+final_share_df
+```
+
+
+```{r}
+#| label: plot5
+
+ggplot(
+  data = routes_df,
+  mapping = aes(x = episode, y = travel_time, color = route_label)
+) +
+  geom_line(linewidth = 0.5) +
+  # Last episode: the bigger the point, the more drivers on the route
+  geom_point(data = final_share_df, mapping = aes(size = share), alpha = 0.7) +
+  scale_size_area(max_size = 10, breaks = c(10, 30, 90)) +
+  # Each OD pair has its own y scale, because their travel times are different. facet_grid()
+  # can't do it by column, so we use facet_grid2() (ggh4x), where each panel has its own scale
+  facet_grid2(interval_group ~ od_pair, scales = "free_y", independent = "y") +
+  # Same y scale in the 4 intervals of an OD pair, so they can be compared: invisible points
+  # with the data of all the intervals (without interval_group, they are added to every row)
+  geom_blank(data = select(routes_df, -interval_group)) +
+  scale_color_brewer(palette = "Dark2") +
+  labs(
+    title = "Travel time of the 3 most used routes across episodes",
+    subtitle = paste0(
+      "Since the learning starts. Only routes with a final share of at least 5%.\n",
+      "Route 0 (A0, B0): free-flow shortest path of each OD pair"
+    ),
+    x = "Episode",
+    y = "Mean travel time (s)",
+    color = "Route",
+    size = "Share of drivers in the last episode (%)"
+  ) +
+  theme(legend.position = "bottom")
+
+save_plot(out$plot5)
+```
 
 
 

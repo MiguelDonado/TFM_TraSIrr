@@ -1,0 +1,240 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "21/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**Spatial comparison, density (qualitative):** Do BM and duaIterate congest the same edges of
+the network?
+
+An edge is congested if it has a high density, i.e. many vehicles per km and lane, on average
+over the whole period. We don't distinguish the cause: many vehicles may choose the edge, or
+the same vehicles may be stuck on it for a long time.
+
+**Qualitative analysis**
+1. Map of the network with the avg density of each edge, for BM and duaIterate.
+
+**Data**: One run (one seed, high congestion). BM: last episode. duaIterate: last iteration.
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+library(xml2)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load custom theme
+source(file = here("r","shared","theme.R"))
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load save_plot() helper (fixed figure dimensions)
+source(file = here("r","shared","save.R"))
+
+# Make it global theme (every plot automatically uses it)
+theme_set(theme_thesis())
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","spatial_comparison_qualitative","figures")
+out <- list(
+  plot1 = list(path = file.path(fig_dir, "plot_density_map.png"), width = 13, height = 10)
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("spatial_comparison_qualitative", files = c(
+  "bm_edgedata",
+  "dua_edgedata",
+  "times_interval"
+))
+```
+
+```{r}
+#| label: edgedata
+
+# Density of both algorithms in the same table.
+# BM has all the episodes, so we only keep the last one (learned routes). duaIterate only has
+# its last iteration.
+# Output: 1 row per algorithm, edge and interval
+edgedata <- bind_rows(
+  "BM"         = filter(data$bm_edgedata, episode == max(episode)),
+  "duaIterate" = data$dua_edgedata,
+  .id = "algorithm"
+) |>
+  select(algorithm, edge, interval, density)
+```
+
+```{r}
+#| label: network_edges
+
+# Geometry and number of lanes of every edge, from the network file.
+# Output: 1 row per edge. shape: points of the edge, e.g. "107.20,-301.60 192.80,-301.60"
+# (x1,y1 x2,y2). In edges with several lanes, it is the shape of the first lane.
+network_stem <- read_file(
+  here("r","spatial_comparison_qualitative","data","network_stem.txt")
+) |>
+  str_trim()
+
+network_file <- list.files(
+  here("sumo", "net"),
+  pattern = paste0("^", network_stem, "\\.xml$"),
+  recursive = TRUE, full.names = TRUE
+)
+
+# Internal edges are the ones inside the junctions
+edges_xml <- read_xml(network_file) |>
+  xml_find_all("//edge[not(@function='internal')]")
+
+network_edges <- tibble(
+  edge    = xml_attr(edges_xml, "id"),
+  n_lanes = map_int(edges_xml, \(edge) length(xml_find_all(edge, "./lane"))),
+  shape   = xml_attr(xml_find_first(edges_xml, "./lane"), "shape")
+)
+```
+
+```{r}
+#| label: density_full_grid
+
+# Density of every edge in every interval of the period, for each algorithm. The period is the
+# hour with departures, without the warm-up of the network.
+#
+# SUMO doesn't write the edges that are empty during an interval. So we create the full grid
+# (both algorithms x all the edges x all the intervals), and use 0 for whatever is missing.
+#
+# Output: 1 row per algorithm, edge and interval
+
+# Warm-up of the network in seconds (parameter of the run)
+warm_up_time <- read_file(
+  here("r","spatial_comparison_qualitative","data","warm_up_time.txt")
+) |>
+  as.numeric()
+
+# times_interval only has the intervals with departures
+period_intervals <- data$times_interval |>
+  filter(start_time >= warm_up_time) |>
+  pull(interval)
+
+density_full_grid <- expand_grid(
+  algorithm = unique(edgedata$algorithm),
+  edge      = network_edges$edge,
+  interval  = period_intervals
+) |>
+  left_join(edgedata, by = c("algorithm", "edge", "interval")) |>
+  mutate(density = replace_na(as.numeric(density), 0))
+```
+
+```{r}
+#| label: edge_attributes
+
+# Mean density of each edge over the whole period, with the shape of the edge to draw it.
+# Output: 1 row per algorithm and edge
+edge_attributes <- density_full_grid |>
+  summarise(density = mean(density), .by = c(algorithm, edge)) |>
+  left_join(network_edges, by = "edge") |>
+  # Per lane: 40 vehicles per km are a lot for one lane, but not for three
+  mutate(density_per_lane = density / n_lanes)
+```
+
+```{r}
+#| label: edge_points
+
+# 1 row per algorithm and point of each edge (2 points if the road is straight, more if it is
+# curved)
+edge_points <- edge_attributes |>
+  # One row per point: "x1,y1 x2,y2" -> "x1,y1" and "x2,y2"
+  separate_longer_delim(shape, delim = " ") |>
+  # Separate each point into two columns (x and y): "x1,y1" -> x1 | y1
+  # too_many = "drop": 3D networks have a third coordinate (z), which is ignored
+  separate_wider_delim(shape, delim = ",", names = c("x", "y"), too_many = "drop") |>
+  mutate(x = as.numeric(x), y = as.numeric(y))
+```
+
+```{r}
+#| label: spaced_edge_points
+
+# Points to draw each edge.
+# The two directions of a road are almost on top of each other, so we move each edge a few
+# metres to its right (the side where the cars drive).
+# Output: 1 row per algorithm and point of each edge
+offset_m <- 6
+
+spaced_edge_points <- edge_points |>
+  mutate(
+    # If each point is a vector, (dx, dy) is the difference vector: last point - first point.
+    # It goes from the start to the end of the edge
+    dx = last(x) - first(x),
+    dy = last(y) - first(y),
+    # Module of the difference vector (length of the edge)
+    edge_length = sqrt(dx^2 + dy^2),
+    # (dy, -dx) is the transformed vector that we get after turning the difference vector
+    # 90 degrees to the right. We divide it by its module to get a vector of length 1, and
+    # multiply it by offset_m to get one of 6 metres.
+    # We add this vector to each point (x, y) of the edge, to move the whole edge 6 m to its right
+    x = x + offset_m * dy / edge_length,
+    y = y - offset_m * dx / edge_length,
+    .by = c(algorithm, edge)
+  ) |>
+  # Remove helper columns
+  select(-c(dx, dy, edge_length))
+```
+
+```{r}
+#| label: plot1
+
+ggplot(spaced_edge_points, aes(x = x, y = y, group = edge, color = density_per_lane)) +
+  # The arrow shows the direction of the traffic
+  geom_path(linewidth = 1.8, arrow = arrow(length = unit(0.12, "inches"), type = "closed")) +
+  # One map per algorithm. Both share the color scale, so they can be compared
+  facet_wrap(~ algorithm) +
+  # Same scale in both axes, so the network is not deformed
+  coord_equal() +
+  # From light (empty) to dark (many vehicles)
+  # direction = -1: Reverses the palette
+  # end = 0.92: cuts the lightest part of the palette
+  # limits = c(0, NA): the values where the scale starts and ends.
+  # It starts at 0, and NA means "calculate it from the data": the maximum density of both
+  # algorithms together, so the same color means the same density scale in both maps
+  scale_color_viridis_c(option = "rocket", direction = -1, end = 0.92, limits = c(0, NA)) +
+  labs(
+    title = "Density of each edge",
+    subtitle = "Mean over the whole period. BM: last episode, duaIterate: last iteration",
+    color = "Vehicles per\nkm and lane"
+  ) +
+  theme(
+    # The coordinates have no meaning for the reader
+    axis.title = element_blank(),
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    panel.grid.major.y = element_blank()
+  )
+
+save_plot(out$plot1)
+```

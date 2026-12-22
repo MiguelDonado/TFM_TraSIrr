@@ -79,7 +79,9 @@ out <- list(
   plot1  = list(path = file.path(fig_dir, "plot1_risk_sensitivity_mechanism.png"),        width = 12, height = 6),
   plot2  = list(path = file.path(fig_dir, "plot2_convergence_plot.png"),                  width = 12, height = 6),
   plot3  = list(path = file.path(fig_dir, "plot3_qualitative_route_flow_evolution.png"),  width = 12, height = 6),
-  table1 = list(path = file.path(fig_dir, "quantitative_table.txt"))
+  table1 = list(path = file.path(fig_dir, "quantitative_table.txt")),
+  # Same table in LaTeX
+  latex_table1 = list(path = file.path(fig_dir, "quantitative_table.tex"))
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -658,6 +660,21 @@ latex_quantitative_table <- typical_perceptions |>
 ) 
 
 write.table(latex_quantitative_table, file = out$table1$path)
+
+# LaTeX version (shares in %)
+# A route is NA if nobody chose it in the last episode of any theta: its share is 0
+latex_quantitative_table |>
+  mutate(across(c(`0`, `5`, `10`), \(share) 100 * coalesce(share, 0))) |>
+  select(
+    "Path"                              = path_id,
+    "Median $PT_r$ (s)"                 = median_PT,
+    "Median $\\sigma_r$ (s)"            = median_sigma,
+    "Share, $\\theta = 0$ (\\%)"        = `0`,
+    "Share, $\\theta = 5$ (\\%)"        = `5`,
+    "Share, $\\theta = 10$ (\\%)"       = `10`
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 1, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_table1$path)
 ```
 
 ```{r}
@@ -775,7 +792,7 @@ ggplot(
 ) +
   labs(
     title = "Risk sensitivity changes route-choice patterns",
-    subtitle = "Route-share trajectories for a representative OD under two levels of risk sensitivity."
+    subtitle = "Route-share trajectories for a representative OD under three levels of risk sensitivity."
   )
 
 save_plot(out$plot3)

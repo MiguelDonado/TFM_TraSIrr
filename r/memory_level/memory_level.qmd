@@ -62,9 +62,6 @@ source(file = here("r","shared","load.R"))
 # Load save_plot() helper (fixed figure dimensions)
 source(file = here("r","shared","save.R"))
 
-# Load route stability metric (route_share_sd_runs, used by quant2)
-source(file = here("r","shared","metrics","route_stability.R"))
-
 # Make it global theme (every plot automatically uses it)
 theme_set(theme_thesis())
 
@@ -79,8 +76,7 @@ fig_dir <- here("r","memory_level","figures")
 out <- list(
   plot1 = list(path = file.path(fig_dir, "plot1_rgap_evolution_mem_seed.png"),      width = 12, height = 6),
   plot2 = list(path = file.path(fig_dir, "plot2_sensitivity_analysis_memory.png"),  width = 12, height = 6),
-  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6),
-  quant2 = list(path = file.path(fig_dir, "quant2_route_flow_stability.txt"))
+  plot3 = list(path = file.path(fig_dir, "plot3_route_flow_stability.png"),         width = 12, height = 6)
 )
 
 # Remove previous outputs of this script so only freshly generated files remain
@@ -467,31 +463,4 @@ ggplot(
   )
 
 save_plot(out$plot3)
-```
-
-```{r}
-#| label: quant2_route_flow_stability
-
-# Claim (plot 3): lower memory -> route flows fluctuate more.
-# Uses all seeds, OD pairs and memory levels (not only the ones in plot 3).
-# One row per run
-flow_stability_runs <- data$flow_paths |>
-  distinct(run_id, seed, memory_level, n_agents) |>
-  left_join(route_share_sd_runs(data$flow_paths), by = "run_id") |>
-  mutate(
-    congestion_regime = make_congestion_regime(n_agents),
-    memory_level      = as.numeric(memory_level)
-  )
-
-# Per memory level (and congestion regime): mean over seeds
-flow_stability <- flow_stability_runs |>
-  summarise(
-    n_seeds             = n(),
-    mean_route_share_sd = mean(route_share_sd),
-    .by = c(congestion_regime, memory_level)
-  ) |>
-  arrange(congestion_regime, memory_level)
-
-flow_stability
-write.table(flow_stability, file = out$quant2$path)
 ```
