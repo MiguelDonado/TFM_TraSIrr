@@ -57,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from config.config import config
 from config.paths import SENSITIVITY_PLOTS_DIR
-from simulation.scenario import Scenario
+from simulation.routes import compute_routes
 from utils.generate_agents import demand_from_count
 from utils.route_tt_ratio import compute_route_tt_ratios
 
@@ -83,27 +83,23 @@ def main():
         print("\n\n##########")
         print(f"# Random factor: {random_factor}")
         # 3. Compute k routes with given random_factor
-        scen = Scenario(
-            map=config.network,
-            agents=agents,
-            unique_ods=unique_ods,
-            seeds=seeds,
-            random_factor=random_factor,
-        )
+        od_routes = compute_routes(
+            unique_ods, seeds, random_factor=random_factor
+        ).by_od
 
         # 4. Log
-        for od, routes in scen.od_routes.items():
+        for od, routes in od_routes.items():
             print(od, len(routes))
 
         # 5. Compute number of OD pairs that achieved relevant metrics
         # a) Number of OD pairs that achieved exactly k alternative routes
         n_ods_with_k_routes = sum(
-            len(routes) == config.n_routes_per_OD for routes in scen.od_routes.values()
+            len(routes) == config.n_routes_per_OD for routes in od_routes.values()
         )
 
         # b) (optional) Avg tt ratio
         # ratio_i = ff_tt(route_i) / ff_tt(shortest_route_for_that_OD)
-        ratios_by_od = compute_route_tt_ratios(scen.od_routes)
+        ratios_by_od = compute_route_tt_ratios(od_routes)
         avg_tt_ratio = 100 * (
             np.mean([np.mean(ratios) for ratios in ratios_by_od.values() if ratios]) - 1
         )

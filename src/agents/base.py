@@ -1,8 +1,11 @@
 """
-Contract that every learning algorithm (Bush-Mosteller, later Thompson
-Sampling, Q-learning…) must follow, so the training loop and logging can
-use any of them without knowing which one it is. (The stopping rule is
-still BM-specific: it reads p directly.)
+Contract for a single per-agent learner (today only BMAgent).
+
+Since T1 the day loop no longer talks to learners directly: it talks to a
+Population (population/base.py). BMPopulation holds one BMAgent per agent
+and calls the methods below. Learner is kept as the shape of a per-agent
+learner inside a population; a model with one shared network (RNN) does
+not need it.
 
 Abstract Base Class (ABC)
 -------------------------
@@ -20,8 +23,8 @@ What lives where
                      departure_time, post_warm_up
   subclass.__init__  calls super().__init__(...) first, then sets its own
                      fields (BM: p, history, beta, gamma…)
-  agents.factory     creates the agents, and knows each algorithm's own
-                     parameters (which config fields map to which argument)
+  BMPopulation       creates the agents, and knows BM's own parameters
+                     (which config fields map to which argument)
 
 Methods
 -------
@@ -64,7 +67,7 @@ class Learner(ABC):
     def snapshot(self) -> dict:
         """Full state for the single-agent debug trace. Optional: subclasses extend it."""
         # Default for learners that don't override it. Must be a dict, not None:
-        # run_training_BM unpacks it ({"episode": e, **agent.snapshot()}), and
+        # BMPopulation unpacks it ({"episode": e, **agent.snapshot()}), and
         # **None would crash the training loop. The id is the only field the
         # base class knows, and it keeps each trace entry tied to its agent.
         # Subclasses extend it: {**super().snapshot(), "p": ..., ...}

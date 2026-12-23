@@ -15,7 +15,7 @@ Notation
 γ  (gamma)  — memory level: exponential decay applied to past travel
                times (recent experiences matter more than older ones).
                Normally the same for every agent (config.memory_level);
-               under RQ5 (config.heterogeneous_memory), agents.factory
+               under RQ5 (config.heterogeneous_memory), BMPopulation
                samples a different γ per agent from a Beta distribution
                before construction
 ET          — Expected Travel Time: what the agent expects the trip to
@@ -547,7 +547,7 @@ class BMAgent(Learner):     # "BMAgent is a learner: it inherits from it"
         """
         Full internal state as JSON-serializable primitives (numpy arrays →
         lists, numpy scalars → float/int). Used for debug traces of a single
-        agent across episodes — see run_training_BM.DEBUG_AGENT_ID — dumped
+        agent across episodes — see run_training.DEBUG_AGENT_ID — dumped
         as JSON so it can be browsed as a folding tree in VS Code, the same
         way the debugger's Locals/Watch panel shows nested variables.
         """
