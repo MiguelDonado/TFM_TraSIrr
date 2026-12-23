@@ -20,19 +20,28 @@ Output (per day):
     simulate_day(day, decisions) -> {agent_id: TripResult} for every agent
     outputs(day) -> {} (nothing extra to record)
 
-Logic of one day, OD by OD (in order of first appearance in agents), and
-agent by agent inside each OD (in agents order):
-    load_r     = agents of this OD on route r
-    route_tt_r = free_flow_r · (1 + bpr_alpha · (load_r / capacity)^bpr_beta)
-                 (BPR link performance function)
-    tt         = route_tt_r · LogNormal(0, noise_sigma)       (day-to-day noise)
-    wt         = max(0, tt − free_flow_r) · U(waiting_share)  (part of the
-                 delay spent stopped)
-    departure  = decision.departure, arrival = departure + tt
-The draw order (lognormal then uniform, per agent) is part of the contract:
-the golden reference depends on it.
+Logic of one day. The more agents choose a route, the longer it takes:
+    For each OD pair:
+    1. Count how many agents chose each route (load).
+    2. Compute the travel time of each route with the BPR function:
+           route_tt = free_flow · (1 + bpr_alpha · (load / capacity)^bpr_beta)
+    For each agent of the OD pair:
+    3. Travel time: the one of its route, with some random noise:
+           tt = route_tt · LogNormal(0, noise_sigma)
+    4. Waiting time: a random share of its delay:
+           wt = max(0, tt − free_flow) · U(waiting_share)
 
-Every trip finishes (no gridlock), so the result always has every agent.
+Example: 20 agents and 2 routes, so the capacity is 10 agents per route.
+    Route 0: free_flow 300 s, 15 agents -> 528 s
+    Route 1: free_flow 345 s,  5 agents -> 348 s
+Route 0 is shorter when empty, but it ends up slower because of congestion.
+
+Do not change the order of the random draws (OD by OD, agent by agent, first
+the noise and then the waiting time). Otherwise, each agent would get different
+random numbers and the golden test would fail.
+
+Every trip finishes (it is only a formula, nobody gets stuck), so no agent is
+ever missing.
 Does not import config or pandas: the golden test (CI) runs with numpy only.
 """
 

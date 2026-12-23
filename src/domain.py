@@ -42,9 +42,13 @@ class AgentInfo:
 
 @dataclass(frozen=True)
 class RouteSet:
-    # (origin, destination) -> list of routes, each route a list of edge ids
+    # Same dictionary we had before in scen.od_routes, now stored inside this class:
+    # {(origin, destination) -> list of routes}, each route a list of edge ids
     by_od: dict
 
+    # Special method that tells Python what the square brackets do on this class:
+    # whatever we write inside them is the OD pair to select from the dictionary,
+    # to get its routes.
     def __getitem__(self, od):
         return self.by_od[od]
 

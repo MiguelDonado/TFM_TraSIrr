@@ -7,13 +7,23 @@ tests and quick checks).
 The loop calls, once per day and in this order:
 
     trips = simulator.simulate_day(day, decisions)
-    rows = simulator.outputs(day)     # extra rows for analysis, may be {}
+    sim_outputs = simulator.outputs(day)
+
+What each one returns:
+    - simulate_day: the info the population uses to learn, one TripResult per
+      agent (travel time, waiting time...).
+    - outputs: the other additional info of that day. It is not needed to
+      learn, only to store it in parquets for later analysis. In the case of
+      SUMO, it is the additional info each simulation produces (network state
+      per second, density of each edge...). BPRSimulator has no additional
+      info, so it returns an empty dictionary {}.
 
 Rules for implementations:
     - simulate_day receives a Decision for every agent and returns a
       TripResult only for the trips that finished.
-    - outputs(day) refers to the day just simulated; a simulator with
-      nothing extra to record returns {}.
+    - outputs(day) returns the additional info of the day just simulated:
+        * SumoSimulator: e.g. {"edgedata": [{"edge": "e1", "density": 12.5}]}
+        * BPRSimulator: {}, it only computes travel and waiting times
     - Modules here must not import config or pandas at load time: the
       golden test (CI) runs with numpy only.
 
@@ -43,6 +53,8 @@ class Simulator(ABC):
     def outputs(self, day: int) -> dict:
         """
         Input:  day just simulated
-        Output: extra rows for analysis by name (SUMO: aggregated,
-                summary, vehroute, trips_info, edgedata), or {} if none
+        Output: additional info to store for later analysis, not used to
+                learn. Dictionary with one entry per parquet (SUMO:
+                aggregated, summary, vehroute, trips_info, edgedata), or {}
+                if the simulator has none
         """

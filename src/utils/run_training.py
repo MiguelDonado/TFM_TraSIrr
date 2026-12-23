@@ -6,9 +6,10 @@ results, then optionally checks DUE convergence. run_single_episode_BM()
 runs one day without learning, useful for debugging outside training.
 
 Pieces (T1 architecture):
-    routes      simulation.routes.compute_routes; then
-                utils.environment_files.save_environment_files writes the
-                environment files read by DUE convergence and the analysis
+    routes      simulation.routes.compute_routes finds the routes of each OD
+                pair. Then utils.environment_files saves the static data of
+                the run, i.e. what does not change between days (agents,
+                routes, OD matrix)
     simulator   SumoSimulator: SUMO behind simulate_day / outputs. RQ4
                 degradation happens inside it.
     population  BMPopulation: Bush-Mosteller learners, their stopping rule
@@ -47,8 +48,13 @@ def orchestrate_training(
     agents, unique_ods, k=None, due=True, duaIterate=False
 ):
     """
-    Input:  agents, list of dicts from generate_agents; unique_ods; k (max
-            routes per OD); due / duaIterate, whether to check DUE convergence
+    Input:
+        agents:     list of dicts from generate_agents
+        unique_ods: list of (origin, destination) pairs
+        k:          max routes per OD (default config.n_routes_per_OD)
+        due:        if True, computes the R-gap of our algorithm (BM)
+        duaIterate: if True, also executes duaIterate and computes its R-gap.
+                    Only used if due is True
     Output: None. Writes all parquet files under data/.
     """
     if config.algorithm != "BM":
@@ -66,6 +72,9 @@ def orchestrate_training(
     # 2. Routes + environment files
     routes = compute_routes(unique_ods, seeds, k=k)
     save_environment_files(agents, routes.by_od)
+    # Convert the agents dictionaries into AgentInfo objects. We need both:
+    # generate_agents and save_environment_files still work with dictionaries,
+    # but Population, Simulator and Record use AgentInfo
     agent_infos = _to_agent_infos(agents)
 
     # 3. Pieces
@@ -73,6 +82,10 @@ def orchestrate_training(
     population = BMPopulation(
         cfg=config, agents=agent_infos, routes=routes, debug_agent_id=DEBUG_AGENT_ID
     )
+    # state_path: parquet with the internal state of the agents (BM: p, PT, ET...).
+    # We pass it as an argument because it depends on the algorithm, so Record does
+    # not need to know which one is used. The rest of the files are the same for all
+    # the algorithms, so Record already knows their paths
     record = Record(agents=agent_infos, state_path=BM_STATE_PATHS.results)
 
     # -----------------------------
@@ -111,6 +124,9 @@ def run_single_episode_BM(agents, unique_ods, seed=None):
     # 2. Routes + environment files
     routes = compute_routes(unique_ods, seeds)
     save_environment_files(agents, routes.by_od)
+    # Convert the agents dictionaries into AgentInfo objects. We need both:
+    # generate_agents and save_environment_files still work with dictionaries,
+    # but Population, Simulator and Record use AgentInfo
     agent_infos = _to_agent_infos(agents)
 
     # 3. Pieces (a copy of config so this seed does not leak into it)

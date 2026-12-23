@@ -11,7 +11,10 @@ Input (constructor):
     routes:  RouteSet, the route alternatives per OD (from compute_routes)
 Output (per day):
     simulate_day(day, decisions) -> {agent_id: TripResult}
-    outputs(day) -> SUMO-specific rows for analysis (vehroute, summary, ...)
+        The daily info that is used for learning (travel and waiting times)
+    outputs(day) -> {"vehroute": rows, "summary": rows, ...}
+        The rest of the daily info. It is not used for learning, only saved
+        for later analysis
 
 Logic of one day:
     1. RQ4 degradation: on config.degradation_start_episode copy the degraded
@@ -22,19 +25,21 @@ Logic of one day:
     3. Run the sumo CLI (sumo-gui on days in config.episodes_gui).
     4. Parse tripinfo.xml into TripResults.
 
-What callers must know (not visible in the signatures):
-    - Reads global config: seed, time_interval, episodes_gui and the RQ4
-      fields (degradation_start/end_episode, network_normal/_degraded).
-    - Writes to fixed paths from config.paths (ROUTES, SUMO_CONF,
-      TRIPS_INFO_XML, VEHROUTE_XML, SUMMARY_XML, EDGEDATA_XML, ...), and every
-      day overwrites the previous day's files. Consequences:
-        * Ordering: outputs(n), which reads those XML, must be called
-          after simulate_day(n) and before simulate_day(n + 1).
-        * Only one SumoSimulator per directory at a time: two runs in
-          parallel would overwrite each other's files (per-run directory
-          is T1 phase 4).
-    - RQ4 degradation overwrites the network file passed to the
-      constructor, so pass a copy if the original must stay untouched.
+Things to know that the arguments do not show:
+    1. It also uses the global config (seed, time interval, GUI days and
+       network degradation), although it is not received as an argument.
+       To be fixed in later commits: it will be passed as an argument.
+    2. The paths of the SUMO files are fixed, so each day replaces the files
+       of the previous day. Disadvantages:
+        * No parallelization: two trainings cannot run at the same time,
+          because each one would replace the files of the other. To be fixed
+          in later commits, with one folder per run.
+        * outputs(day) must be called before simulating the next day.
+          Otherwise, it would read the data of another day.
+    3. To degrade the network (RQ4), it replaces the network file with the
+       degraded one, and later restores it. If the run crashes in between,
+       the file stays degraded. Therefore, the RQ4 experiments use their own
+       network file, and generate_agents restores it when a run starts.
 
 No-TraCI design: routes go to SUMO through a file instead of step-by-step
 TraCI control, which is much faster for large fleets. Routes cannot change
@@ -88,11 +93,15 @@ class SumoSimulator(Simulator):
                        one is missing); extra ids are ignored.
         Output:
             {agent_id: TripResult} only for vehicles that finished their
-            trip. An agent SUMO removed (e.g. teleport limit) or that had
-            not arrived when the simulation ended is absent, so callers
-            must not assume one result per decision.
+            trip. Normally all of them do. Teleported vehicles also finish:
+            SUMO puts them back further along their route.
+            An agent would only be missing if we set an end time, or if we
+            told SUMO to remove the stuck vehicles
+            (--time-to-teleport.remove).
         Raises:
-            subprocess.CalledProcessError if SUMO exits with an error.
+            subprocess.CalledProcessError if SUMO exits with an error. The
+            whole training stops and its data is not saved. When running a
+            grid (scripts/run_batch.py), the next combinations still run.
         Logic:
             degrade/restore network if due -> write routes file -> run sumo
             -> parse tripinfo.xml

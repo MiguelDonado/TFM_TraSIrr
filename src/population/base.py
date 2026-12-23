@@ -22,8 +22,12 @@ Rules for implementations:
       KeyError otherwise). Departure is part of the decision: today the
       population sets each agent's fixed departure_time; with departure
       choice (T2) it sets the one the agent chooses.
-    - learn receives only the trips that finished (see SumoSimulator): an
-      implementation must decide what to do with agents that are missing.
+    - learn receives only the trips that finished (see SumoSimulator). If an
+      agent does not reach its destination, it is missing from trips, and each
+      algorithm must handle it. BMPopulation already raises an error (KeyError).
+      Missing agents are not frequent: SUMO runs until every vehicle arrives.
+      Teleports do not produce missing agents: SUMO puts the vehicle back
+      further along its route, so it still finishes its trip.
     - Modules here must not import config or pandas at load time: the
       golden test (CI) runs with numpy only.
 

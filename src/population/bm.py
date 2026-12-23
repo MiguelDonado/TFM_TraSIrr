@@ -84,7 +84,7 @@ class BMPopulation(Population):
         Logic (order matters: changing it changes the results the golden
         test checks):
             1. Store each post-warm-up agent's p BEFORE updating: the policy
-               used today. The stopping rule compares these day to day.
+               used today. (used by stopping rule)
             2. Update every learner with its travel and waiting time.
                KeyError if an agent's trip is missing (did not finish).
             3. Keep the debug agent's snapshot.
@@ -104,7 +104,7 @@ class BMPopulation(Population):
                 self._decisions[agent.id].route,
                 trip.travel_time,
                 trip.waiting_time,
-                day,
+                day,                                # We pass the day only to know when the agent's warm-up is over, so it can start learning
             )
 
         if self.debug_agent_id is not None:
@@ -179,8 +179,10 @@ class BMPopulation(Population):
         Logic (was stopping_rule._check_bm_marl_convergence):
             - Skip the first cfg.warm_up + 1 days: p is still uniform (the
               agent starts learning on day warm_up + 1, with the uniform p).
-            - mean_change = mean over post-warm-up agents of
-              ||p_today − p_yesterday||_1 (pre-update policies).
+            - mean_change: how much p changed since yesterday, on average over
+              the post-warm-up agents: mean of ||p_today − p_yesterday||_1.
+              p_today is the p used today to choose the route, i.e. before
+              learning from today's trip. The same for p_yesterday.
             - Count consecutive days with mean_change below tolerance;
               converged when the count reaches cfg.k_no_change.
         """
@@ -193,11 +195,9 @@ class BMPopulation(Population):
             [np.linalg.norm(current[i] - previous[i], ord=1) for i in current]
         )
 
-        # Same condition as before (a change of exactly 0.0 is not recorded)
-        if mean_change:
-            self.policy_change_history.append(
-                {"episode": day, "mean_policy_change": mean_change}
-            )
+        self.policy_change_history.append(
+            {"episode": day, "mean_policy_change": mean_change}
+        )
 
         if mean_change < self.cfg.tolerance_stopping_rule:
             self._no_change_count += 1

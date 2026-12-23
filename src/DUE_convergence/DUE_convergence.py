@@ -81,6 +81,8 @@ def check_due_state_convergence(
 
     _generate_generic_files_due_convergence()
 
+    # agents are only needed by duaIterate, to generate its trips file and run its
+    # own simulations. The implemented algorithm does not need them: its data is already saved from training
     if duaIterate:
         _check_due_convergence_duaIterate(
             agents=agents,

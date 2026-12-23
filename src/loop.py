@@ -22,15 +22,14 @@ only, passing its own small recorder instead of Record.
 """
 
 
-def run_days(population, simulator, record, max_days):
+def run_days(population, simulator, record, max_days) -> None:
     """
     Input:
         population: a Population
         simulator:  a Simulator
         record:     a Record, or None to skip recording (tests)
         max_days:   upper bound on days (config.max_episodes)
-    Output:
-        last day simulated (max_days, or the day the population converged)
+    Output: None. The results are kept in record
     """
     for day in range(1, max_days + 1):
         print(f"\n--- Episode {day} ---")
@@ -51,4 +50,4 @@ def run_days(population, simulator, record, max_days):
         if population.converged():
             break
 
-    return day
+    return None
