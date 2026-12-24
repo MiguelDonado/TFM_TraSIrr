@@ -13,7 +13,7 @@ Config hyperparameter groups
   Demand              — n_agents, min_distance_factor, maxtries
   Simulation time     — warm_up_time, simulation_time, end_time (derived)
   Network & scenario  — network path, OD space size, fringe factor
-  Duarouter           — routing algorithm, random_factor, n_routes_per_OD
+  Duarouter           — routing algorithm, n_routes_per_OD
   Stopping rule       — max_episodes, tolerance, k_no_change
   DUE convergence     — threshold_density, duaIterate settings
   Flags               — episodes_gui, gui flags
@@ -50,7 +50,7 @@ Config hyperparameter groups
   Custom demand       — custom_od_pairs (toy networks / manual OD control):
                         hand-picked OD pairs, agent split, and exact
                         alternative routes, bypassing randomTrips and the
-                        duarouter route search. Off by default (empty list).
+                        route search. Off by default (empty list).
                         See utils/generate_agents.py and
                         simulation/routes.py for where it's consumed.
 
@@ -159,8 +159,6 @@ class Config:
     # 7. Duarouter
     #####################
     routing_algorithm: str  # CH is faster than Djistra
-    random_factor: int  # For duarouter, the random factor it applies to the edges
-    max_attempts: int  # (duarouter) max number of attempts for the k routes
     n_threads: int  # If we want to ensure reproducibility should be 1 :(
     n_routes_per_OD: int  # Number of routes per OD (simulation.routes.compute_routes)
 
@@ -209,6 +207,24 @@ class Config:
     stimulus_tau: float = 0.0
 
     #####################
+    # Route generation (simulation.routes.compute_routes)
+    #####################
+    # "janux" or "duarouter" (the method used in the thesis, with n_routes_per_OD = 8)
+    route_method: str = "janux"
+
+    # Only for route_method = "duarouter"
+    random_factor: int = 50  # How much duarouter alters the edge costs
+    max_attempts: int = 25  # Max number of attempts to find the k routes
+
+    # Only for route_method = "janux"
+    # How distracted the drivers are: close to 0 = very distracted (long detours),
+    # very negative = focused (they almost always take the edge closest to the destination)
+    janux_beta: float = -15.0
+    # Number of drivers sent per OD pair. If they do not find k different routes,
+    # JanuX keeps sending more
+    janux_num_samples: int = 100
+
+    #####################
     # Same OD pairs at every demand level
     #####################
     # By default (0), the OD pairs are generated with n_agents, so the same seed gives
@@ -222,7 +238,7 @@ class Config:
     # Custom demand (toy networks / manual OD control)
     #####################
     # When non-empty, replaces randomTrips-based OD generation (generate_agents)
-    # AND the duarouter route search (simulation.routes.compute_routes) with hand-picked
+    # AND the route search (simulation.routes.compute_routes) with hand-picked
     # values. Each entry:
     #   origin, destination — edge IDs in config.network
     #   count                — number of agents sampled onto this OD pair

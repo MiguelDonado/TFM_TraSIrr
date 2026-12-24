@@ -67,10 +67,6 @@ def main():
     # Set-up
     random_factors = [1.25, 2, 5, 10, 25, 50, 100, 1000]
 
-    # 0. Reproducibility
-    rng = np.random.default_rng(config.seed)
-    seeds = rng.integers(0, 100000, size=config.max_attempts)
-
     # 1. Calibrate demand (nº agents)
     agents, unique_ods = demand_from_count(config.n_agents)
 
@@ -84,7 +80,10 @@ def main():
         print(f"# Random factor: {random_factor}")
         # 3. Compute k routes with given random_factor
         od_routes = compute_routes(
-            unique_ods, seeds, random_factor=random_factor
+            unique_ods,
+            seed=config.seed,
+            method="duarouter",
+            random_factor=random_factor,
         ).by_od
 
         # 4. Log
