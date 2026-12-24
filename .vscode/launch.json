@@ -110,13 +110,13 @@
       "justMyCode": true,
     },
     {
-      "name": "Debug launcher.py",
+      "name": "Debug run_batch.py",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/scripts/launcher.py",
+      "program": "${workspaceFolder}/scripts/run_batch.py",
       "console": "integratedTerminal",
       "justMyCode": true,
-      "args": ["/home/miguel/6.Projects/Thesis/experiments/rq1/design.yaml", "RQ1", "--prepare-only"]
+      "args": ["rational", "--dev"]
     },
   ]
 }

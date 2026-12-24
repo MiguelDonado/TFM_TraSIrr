@@ -3,7 +3,7 @@ BMPopulation: one Bush-Mosteller learner per agent, behind the Population
 interface (population/base.py).
 
 It gathers in one place everything that is specific to Bush-Mosteller:
-    - creating the BMAgents (one seed per agent, RQ5 memory draws)
+    - creating the BMAgents (one seed per agent, heterogeneous memory draws)
     - choosing and learning in bulk
     - the L1 stopping rule
     - the rows of internal state
@@ -141,7 +141,7 @@ class BMPopulation(Population):
         """
         Output: {agent_id: BMAgent}
         Logic:  agent i gets seed cfg.seed + i so action draws are independent
-                across agents. With heterogeneous memory (RQ5), γ is drawn
+                across agents. With heterogeneous memory, γ is drawn
                 from Beta(a, b), a = mean·concentration,
                 b = (1 − mean)·concentration, with one rng seeded by cfg.seed
                 and drawn in agent order (reproducible).

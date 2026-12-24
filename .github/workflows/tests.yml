@@ -32,7 +32,7 @@ jobs:
             code:
               - '**'
               - '!**/*.md'
-              - '!experiments/rq*/**'
+              - '!experiments/*/design*.yaml'
 
   golden-test:
     # Wait for the changes job, and skip this job if no code changed
