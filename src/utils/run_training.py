@@ -10,15 +10,15 @@ Pieces (T1 architecture):
                 pair. Then utils.environment_files saves the static data of
                 the run, i.e. what does not change between days (agents,
                 routes, OD matrix)
-    simulator   SumoSimulator: SUMO behind simulate_day / outputs. RQ4
-                degradation happens inside it.
+    simulator   SumoSimulator: SUMO behind simulate_day / outputs. The
+                disruption happens inside it.
     population  BMPopulation: Bush-Mosteller learners, their stopping rule
                 and their internal state
     record      Record: what is kept each day and saved at the end
     loop        run_days: decide -> simulate -> learn -> record -> stop?
 
 generate_agents() resets config.network to the normal network before
-training starts (RQ4).
+training starts (disruption).
 """
 
 import copy

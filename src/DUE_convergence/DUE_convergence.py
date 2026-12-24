@@ -162,7 +162,7 @@ def _check_due_convergence_learner(due_paths, routes_last_episode, threshold_den
 
     # Snapshot the last episode's routes (ROUTES is overwritten every
     # episode) so it survives as an MLflow artifact for the sumo-gui
-    # edge-visualization replay (RQ7)
+    # edge-visualization replay (spatial comparison)
     copy2(ROUTES, routes_last_episode)
 
 
@@ -263,8 +263,8 @@ def _check_due_convergence_duaIterate(agents, threshold_density):
     compute_avg_tt_duaIterate()
 
     # Snapshot the last iteration's routes so it survives as an MLflow
-    # artifact for the sumo-gui edge-visualization replay (RQ7), before
-    # its scratch folder is deleted below
+    # artifact for the sumo-gui edge-visualization replay (spatial
+    # comparison), before its scratch folder is deleted below
     copy2(routes_file, DUAITERATE_DUE_EXTRA.routes)
 
     ################

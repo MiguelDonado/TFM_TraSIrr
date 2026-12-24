@@ -18,25 +18,25 @@ Config hyperparameter groups
   DUE convergence     — threshold_density, duaIterate settings
   Flags               — episodes_gui, gui flags
   Degradation         — network_normal/network_degraded, degradation_start/
-                        end_episode (RQ4: temporal link degradation, off
+                        end_episode (disruption: temporal link degradation, off
                         by default — degradation_start_episode == 0)
   Heterogeneity       — heterogeneous_memory, memory_mean, memory_concentration
-                        (RQ5: per-agent γ ~ Beta(mean·conc, (1-mean)·conc)
+                        (per-agent γ ~ Beta(mean·conc, (1-mean)·conc)
                         instead of one shared config.memory_level, off by
                         default)
-  Reliability sensitivity — reliability_sensitivity (RQ11: θ ≥ 0, risk-loads
+  Reliability sensitivity — reliability_sensitivity (risk aversion: θ ≥ 0, risk-loads
                         both the aspiration ET and each route's PT_r by
                         θ·σ, where σ is a γ-weighted travel-time std dev.
                         θ=0 recovers the original model exactly, off by
                         default)
-  Waiting-time sensitivity — waiting_time_sensitivity (RQ12: φ ≥ 0, loads
+  Waiting-time sensitivity — waiting_time_sensitivity (waiting-time aversion: φ ≥ 0, loads
                         both the aspiration ET and each route's PT_r by
                         φ·WT, where WT is a γ-weighted average of SUMO's
                         per-trip waitingTime (seconds stopped/crawling
                         below 0.1 m/s), same anchoring/weights as PT_r/ET.
-                        φ=0 recovers the pre-RQ12 model exactly, off by
+                        φ=0 recovers the θ-only model exactly, off by
                         default)
-  Nonlinear stimulus  — nonlinear_stimulus (RQ13: bool, off by default).
+  Nonlinear stimulus  — nonlinear_stimulus (nonlinear response: bool, off by default).
                         When true, each route's relative margin
                         (AC-PC_r)/AC is passed through a dead-zone +
                         quadratic-ramp transform (shape parameter
@@ -46,7 +46,7 @@ Config hyperparameter groups
                         tau=0 does NOT recover the linear model (the
                         transform itself, not just its threshold, changes
                         the shape) — nonlinear_stimulus=False is the only
-                        way to recover the pre-RQ13 model exactly.
+                        way to recover the linear model exactly.
   Custom demand       — custom_od_pairs (toy networks / manual OD control):
                         hand-picked OD pairs, agent split, and exact
                         alternative routes, bypassing randomTrips and the

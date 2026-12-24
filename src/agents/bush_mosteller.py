@@ -15,7 +15,7 @@ Notation
 γ  (gamma)  — memory level: exponential decay applied to past travel
                times (recent experiences matter more than older ones).
                Normally the same for every agent (config.memory_level);
-               under RQ5 (config.heterogeneous_memory), BMPopulation
+               under config.heterogeneous_memory, BMPopulation
                samples a different γ per agent from a Beta distribution
                before construction
 ET          — Expected Travel Time: what the agent expects the trip to
@@ -30,10 +30,10 @@ PT_r        — Perceived Travel Time for route r: γ-weighted average
 σ_r         — γ-weighted standard deviation of route r's travel times
                (same population/weights as PT_r, includes today).
                Reduces to 0 when a route has only 1 observation.
-AC          — Aspiration Cost (RQ11/RQ12): ET risk-loaded by σ_ET and
+AC          — Aspiration Cost: ET risk-loaded by σ_ET and
                waiting-time-loaded by AWT. Equals ET exactly when
                reliability_sensitivity = waiting_time_sensitivity = 0.
-PC_r        — Perceived Cost of route r (RQ11/RQ12): PT_r risk-loaded by
+PC_r        — Perceived Cost of route r: PT_r risk-loaded by
                σ_r and waiting-time-loaded by WT_r. Equals PT_r exactly
                when reliability_sensitivity = waiting_time_sensitivity = 0.
 WT_r        — γ-weighted average of route r's waitingTime (SUMO's
@@ -56,7 +56,7 @@ PT_r =  Σ_{j: route_j=r} γ^(T-j) · tt_j  /  Σ_{j: route_j=r} γ^(T-j)
          (includes episode T — PT is updated with today's observation
           before computing the stimulus)
 
-RQ11 reliability sensitivity (reliability_sensitivity, θ ≥ 0, per agent)
+Risk aversion (reliability_sensitivity, θ ≥ 0, per agent)
 --------------------------------------------------------------------------
 σ_ET² = Σ_{j=1}^{T-1} γ^(T-1-j) · (tt_j - ET)²  /  Σ γ^(T-1-j)
 σ_r²  = Σ_{j: route_j=r} γ^(T-j) · (tt_j - PT_r)²  /  Σ_{j: route_j=r} γ^(T-j)
@@ -69,7 +69,7 @@ comparison symmetric:
 A route only looks risky relative to what the agent is used to overall.
 θ=0 recovers the original ET/PT_r model exactly (PC_r=PT_r, AC=ET).
 
-RQ12 waiting-time sensitivity (waiting_time_sensitivity, φ ≥ 0, per agent)
+Waiting-time aversion (waiting_time_sensitivity, φ ≥ 0, per agent)
 --------------------------------------------------------------------------
 WT_r = Σ_{j: route_j=r} γ^(T-j) · wt_j  /  Σ_{j: route_j=r} γ^(T-j)
 AWT  = Σ_{j=1}^{T-1} γ^(T-1-j) · wt_j  /  Σ γ^(T-1-j)
@@ -83,13 +83,13 @@ cost per second the driver expects to spend waiting" on top of what
 waiting already contributes to PT_r/ET (waitingTime is part of duration).
 φ=0 recovers the θ-only model exactly
 
-RQ13 nonlinear stimulus (nonlinear_stimulus, bool; stimulus_tau, τ ∈ [0,1))
+Nonlinear response (nonlinear_stimulus, bool; stimulus_tau, τ ∈ [0,1))
 --------------------------------------------------------------------------
 Humans don't react linearly to deviations from expectation: a route a few
 seconds worse than expected goes unnoticed, one several minutes worse
 triggers a strong reaction. The linear model above has no such dead zone
 — every deviation, however tiny, drives a proportional probability
-update. RQ13 fixes this by applying a dead-zone + quadratic-ramp
+update. The nonlinear response fixes this by applying a dead-zone + quadratic-ramp
 transform to each route's raw relative margin, BEFORE max/min
 normalisation:
 
@@ -106,11 +106,11 @@ margins instead of the raw ones. τ is expressed as a fraction of AC (not
 a fixed number of seconds) so the same threshold generalises across
 networks with different typical trip lengths.
 
-x_r uses AC/PC_r (not raw ET/PT_r) so RQ13 composes with RQ11's θ and
-RQ12's φ, instead of silently ignoring their contribution whenever either
-is nonzero.
+x_r uses AC/PC_r (not raw ET/PT_r) so the nonlinear response composes with
+θ (risk aversion) and φ (waiting-time aversion), instead of silently
+ignoring their contribution whenever either is nonzero.
 
-nonlinear_stimulus=False (the default) recovers the pre-RQ13 model
+nonlinear_stimulus=False (the default) recovers the linear model
 exactly — note this is NOT the same as stimulus_tau=0, since g(x)=x² at
 τ=0 is still not the identity function.
 
@@ -177,10 +177,10 @@ class BMAgent(Learner):     # "BMAgent is a learner: it inherits from it"
         self.beta = beta  # Learning rate
         self.gamma = gamma  # Memory decay
         self.epsilon = epsilon
-        self.reliability_sensitivity = reliability_sensitivity  # theta (RQ11)
-        self.waiting_time_sensitivity = waiting_time_sensitivity  # phi (RQ12)
-        self.nonlinear_stimulus = nonlinear_stimulus  # RQ13
-        self.stimulus_tau = stimulus_tau  # tau (RQ13)
+        self.reliability_sensitivity = reliability_sensitivity  # theta (risk aversion)
+        self.waiting_time_sensitivity = waiting_time_sensitivity  # phi (waiting-time aversion)
+        self.nonlinear_stimulus = nonlinear_stimulus  # nonlinear response
+        self.stimulus_tau = stimulus_tau  # tau (nonlinear response)
 
         # initial probabilities (uniform over routes, no preference in the beginning)
         self.p = np.ones(self.n_routes) / self.n_routes
@@ -195,18 +195,18 @@ class BMAgent(Learner):     # "BMAgent is a learner: it inherits from it"
         # (scalar) Expected travel time
         self.expected_travel_time = 0  # ET in BM paper notation
 
-        # RQ11: reliability-sensitive perceived cost / aspiration
+        # Risk aversion: reliability-sensitive perceived cost / aspiration
         self.route_travel_time_std = np.zeros(self.n_routes)  # sigma_r
         self.travel_time_std = 0.0  # sigma_ET
 
-        # RQ12: waiting-time-sensitive perceived cost / aspiration
+        # Waiting-time aversion: waiting-time-sensitive perceived cost / aspiration
         self.perceived_waiting_times = np.zeros(self.n_routes)  # WT_r
         self.expected_waiting_time = 0.0  # AWT
 
         self.perceived_costs = np.zeros(self.n_routes)  # PC_r
         self.aspiration_cost = 0.0  # AC
 
-        # RQ13: relative margin x_r = (AC-PC_r)/AC, always computed; its
+        # Nonlinear response: relative margin x_r = (AC-PC_r)/AC, always computed; its
         # dead-zone transform g_r, only meaningful when nonlinear_stimulus=True
         # (stays zero-initialized otherwise). Both stored on self purely for
         # debug_trace visibility (see snapshot()) — _compute_stimulus doesn't
@@ -379,10 +379,10 @@ class BMAgent(Learner):     # "BMAgent is a learner: it inherits from it"
         spread of route qualities on that episode.
 
         margins are the raw AC - PC_r deviations, UNLESS nonlinear_stimulus
-        (RQ13) is on, in which case each route's relative margin
+        is on, in which case each route's relative margin
         (AC - PC_r) / AC is first passed through the dead-zone transform
         _apply_stimulus_threshold before max/min normalisation. See module
-        docstring for the full RQ13 formula.
+        docstring for the full formula of the nonlinear response.
 
         self.relative_margins (x_r) and self.transformed_margins (g_r) are
         stored as a side effect purely for debug_trace visibility (see
@@ -420,7 +420,7 @@ class BMAgent(Learner):     # "BMAgent is a learner: it inherits from it"
 
     def _apply_stimulus_threshold(self, x):
         """
-        RQ13 nonlinear stimulus: dead-zone + quadratic-ramp transform,
+        Nonlinear response: dead-zone + quadratic-ramp transform,
         applied elementwise to each route's relative margin x_r before
         max/min normalisation (see module docstring).
 

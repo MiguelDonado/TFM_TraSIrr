@@ -17,7 +17,7 @@ Output (per day):
         for later analysis
 
 Logic of one day:
-    1. RQ4 degradation: on config.degradation_start_episode copy the degraded
+    1. Disruption: on config.degradation_start_episode copy the degraded
        network over the constructor's network file; on config.degradation_end_episode copy
        the normal one back. Routes stay valid (only one edge's speed changes).
     2. Write a .rou.xml with one vehicle per agent: its departure time and
@@ -36,9 +36,9 @@ Things to know that the arguments do not show:
           in later commits, with one folder per run.
         * outputs(day) must be called before simulating the next day.
           Otherwise, it would read the data of another day.
-    3. To degrade the network (RQ4), it replaces the network file with the
+    3. To degrade the network (disruption), it replaces the network file with the
        degraded one, and later restores it. If the run crashes in between,
-       the file stays degraded. Therefore, the RQ4 experiments use their own
+       the file stays degraded. Therefore, the disruption experiments use their own
        network file, and generate_agents restores it when a run starts.
 
 No-TraCI design: routes go to SUMO through a file instead of step-by-step
@@ -163,7 +163,7 @@ class SumoSimulator(Simulator):
         """
         Input:  day
         Output: None. Overwrites self.network on the start/end days of
-                RQ4 degradation; does nothing when degradation is off (0).
+                the disruption; does nothing when degradation is off (0).
         """
         if config.degradation_start_episode <= 0:
             return

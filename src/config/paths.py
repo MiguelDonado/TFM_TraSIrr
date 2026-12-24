@@ -312,7 +312,7 @@ BM_DUE_DIR = DUE_DATA_DIR / "BM"
 BM_DUE_PATHS = build_due_paths(BM_DUE_DIR)
 # Routes file (.rou.xml) of last training episode, copied out of the
 # ephemeral SUMO working file (ROUTES) so it survives as an MLflow artifact.
-# Used for the sumo-gui edge-visualization replay (RQ7).
+# Used for the sumo-gui edge-visualization replay (spatial comparison).
 ROUTES_LAST_EPISODE_BM = BM_DUE_DIR / "routes_last_episode.rou.xml"
 
 
