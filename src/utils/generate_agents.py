@@ -54,7 +54,7 @@ from that distribution, the same way it would from randomTrips-derived
 counts — it does not guarantee exactly `count` agents land on that pair.
 The exact alternative routes for each pair (also given in
 config.custom_od_pairs) are consumed separately, by simulation.routes.compute_routes,
-which likewise skips the duarouter route search when this config field is set.
+which likewise skips the route search when this config field is set.
 
 """
 

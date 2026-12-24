@@ -96,3 +96,6 @@ jobs:
 
       # 7. Run the simulation and check the results
       - run: python tests/simulation/check_simulation.py small
+
+      # 8. Same, but with the routes of the thesis (duarouter instead of JanuX)
+      - run: python tests/simulation/check_simulation.py small_duarouter

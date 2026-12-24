@@ -40,6 +40,15 @@
       "args": ["/home/miguel/6.Projects/Thesis/experiments/developer_modes/production.yaml"]
     },
     {
+      "name": "Debug plot_janux_beta.py",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/tools/sensitivity/plot_janux_beta.py",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "args": ["/home/miguel/6.Projects/Thesis/experiments/developer_modes/production.yaml"]
+    },
+    {
       "name": "Debug plot_threshold_density.py",
       "type": "debugpy",
       "request": "launch",

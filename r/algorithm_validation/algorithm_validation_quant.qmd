@@ -50,7 +50,7 @@ source(file = here("r","shared","congestion_regime.R"))
 fig_dir <- here("r","algorithm_validation","figures")
 out <- list(
   table1 = list(path = file.path(fig_dir, "quant1_travel_time_gain.txt")),
-  # Same table in LaTeX, included by analysis_report/sections/algorithm_validation.tex
+  # Same table in LaTeX, included by post_miguel_thesis/sections/algorithm_validation.tex
   latex_table1 = list(path = file.path(fig_dir, "quant1_travel_time_gain.tex"))
 )
 

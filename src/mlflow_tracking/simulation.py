@@ -10,7 +10,8 @@ Parameters  — full config (seed, n_agents, learning_rate, memory_level,
               network name, git commit hash, ...)
 Metrics     — alg_rgap_pct (time series), mean_tt (time series),
               mean_pol_change (time series), ep_to_conv (scalar),
-              duaIterate_final_rgap_pct (scalar)
+              duaIterate_final_rgap_pct (scalar),
+              ods_with_fewer_routes (scalar)
 Artifacts   — full config JSON, agent_state/, processed/, DUE/ directories
 """
 
@@ -32,6 +33,7 @@ from config.paths import (
     DUAITERATE_DUE_PATHS,
     DUE_DATA_DIR,
     ENVIRONMENT_DIR,
+    OD_ROUTES,
     PROCESSED_DATA_DIR,
     REWARDS,
     STATISTICS_PARQUET,
@@ -104,6 +106,9 @@ def _log_config_artifact():
 
 
 def _log_mlflow_metrics():
+    # Agnostic
+    _log_ods_with_fewer_routes()
+
     # Algorithm-specific
     # Bush-Mosteller Metrics
     if config.algorithm == "BM":
@@ -111,6 +116,17 @@ def _log_mlflow_metrics():
 
     # 2. Log duaIterate metrics
     _log_duaIterate_metrics()
+
+
+def _log_ods_with_fewer_routes():
+    # Number of OD pairs with fewer routes than config.n_routes_per_OD (normally 0)
+    # 1. Read parquet file that contains "origin | dest | route_id | step | edge"
+    df_routes = pd.read_parquet(OD_ROUTES)
+    # 2. Count the routes of each OD pair
+    routes_per_od = df_routes.groupby(["origin", "dest"])["route_id"].nunique()
+    # 3. Log how many OD pairs have fewer
+    n_ods = int((routes_per_od < config.n_routes_per_OD).sum())
+    mlflow.log_metric("ods_with_fewer_routes", n_ods)
 
 
 def _log_bm_metrics():

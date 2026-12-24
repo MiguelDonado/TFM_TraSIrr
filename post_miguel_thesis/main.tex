@@ -4,10 +4,20 @@
 \usepackage[T1]{fontenc}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{amsmath,amssymb}   % equations
-\usepackage{graphicx}          % images
+\usepackage[draft]{graphicx}          % images
 \usepackage{booktabs}          % clean tables
 \usepackage{float}             % [H]: keep figures and tables where they are written
-\usepackage{hyperref}          % clickable references (load last)
+\usepackage{tocloft}           % style of the table of contents
+\usepackage[hidelinks,bookmarksdepth=3]{hyperref} % clickable references, without coloured boxes (load last)
+
+% ---------- Table of contents ----------
+\setcounter{tocdepth}{1}                            % only parts and sections (2: also subsections)
+\setlength{\cftsecindent}{1.5em}                    % sections: indented under their part,
+\setlength{\cftsecnumwidth}{2em}                    % with enough space for two-digit numbers,
+\setlength{\cftbeforesecskip}{0.4em}
+\renewcommand{\cftsecfont}{\normalfont}             % not bold (only the parts are),
+\renewcommand{\cftsecpagefont}{\normalfont}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}} % and with dots until the page number
 
 % ---------- Figures ----------
 % \plot{study}{file.png}: inserts r/<study>/figures/<file.png> at full text
@@ -27,8 +37,12 @@
     {\fbox{Missing table: \texttt{\detokenize{#1/figures/#2}}}}%
 }
 
+% ---------- Notation ----------
+% \fftt{e}: free-flow travel time of the shortest path from edge e to the destination
+\newcommand{\fftt}[1]{T_B(#1)}
+
 % ---------- Document ----------
-\title{Analysis report}
+\title{Post-thesis report}
 \author{Miguel Angel Donado Fernandez}
 \date{\today}
 
@@ -36,6 +50,9 @@
 \maketitle
 \tableofcontents
 
+% ---------- Analysis: results of the studies ----------
+\clearpage
+\part{Analysis}
 \input{sections/introduction}
 \input{sections/scenario_validation}
 \input{sections/algorithm_validation}
@@ -48,5 +65,15 @@
 \input{sections/risk_aversion}
 \input{sections/waiting_time_aversion}
 \input{sections/disruption}
+
+% ---------- New code concepts: what changes in the code, and how it works ----------
+\clearpage
+\part{New code concepts}
+\input{sections/janux}
+
+% ---------- New insights: new ways of understanding the model ----------
+\clearpage
+\part{New insights}
+% To write: the learning rate can also be seen as a memory
 
 \end{document}

@@ -6,6 +6,7 @@ annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
 attrs==26.1.0
+beautifulsoup4==4.15.0
 blinker==1.9.0
 cachetools==7.2.0
 certifi==2026.7.22
@@ -36,6 +37,7 @@ huey==2.6.0
 idna==3.19
 importlib_metadata==9.0.1
 itsdangerous==2.2.0
+janux==1.1.0
 Jinja2==3.1.6
 joblib==1.6.0
 kiwisolver==1.5.1
@@ -48,6 +50,7 @@ mlflow-skinny==3.12.0
 mlflow-tracing==3.12.0
 multidict==6.8.0
 narwhals==2.26.0
+networkx==3.7
 numpy==2.4.2
 opentelemetry-api==1.44.0
 opentelemetry-proto==1.44.0
@@ -76,6 +79,7 @@ scipy==1.18.1
 six==1.17.0
 skops==0.15.0
 smmap==5.0.3
+soupsieve==4.1.6
 SQLAlchemy==2.0.54
 sqlparse==0.6.0
 starlette==0.52.1

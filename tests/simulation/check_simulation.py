@@ -1,7 +1,7 @@
 """
 Runs a small/big simulation (config.yaml) and checks that the results don't change.
 
-Usage: python tests/simulation/check_simulation.py small|big
+Usage: python tests/simulation/check_simulation.py small|small_duarouter|big|no_convergence
 If the model changes on purpose, update the EXPECTED values.
 """
 import subprocess
@@ -17,11 +17,13 @@ from config.paths import BM_DUE_PATHS
 
 # Expected results of each simulation
 EXPECTED = {
-    "small": {"episodes": 91, "rgap_pct": -1.84031},
-    "big": {"episodes": 80, "rgap_pct": 2.70757},
+    "small": {"episodes": 56, "rgap_pct": -2.78109},
+    # Routes of the thesis (duarouter, 8 routes per OD)
+    "small_duarouter": {"episodes": 91, "rgap_pct": -1.84031},
+    "big": {"episodes": 62, "rgap_pct": 5.72414},
     # In the past I got an error when not converging cuz a file was not created and when logging to MLflow it raised the error of parquet file non existing
     # Check that now it works (parquet file is created and hence the whole pipeline works)
-    "no_convergence": {"episodes": 30, "rgap_pct":  8.83047}
+    "no_convergence": {"episodes": 30, "rgap_pct":  1.51095}
 }
 
 name = sys.argv[1]

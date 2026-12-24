@@ -24,7 +24,6 @@ training starts (RQ4).
 import copy
 import json
 
-import numpy as np
 import pandas as pd
 
 from config.config import config
@@ -63,21 +62,15 @@ def orchestrate_training(
     # 0. Manage default arguments
     k = k if k is not None else config.n_routes_per_OD
 
-    # 1. Reproducibility
-    # rng: This object is only used to sample the seeds below
-    # seeds: These are only used when computing k routes for each OD pair, as a way to alter the edge costs.
-    rng = np.random.default_rng(config.seed)
-    seeds = rng.integers(0, 100000, size=config.max_attempts)
-
-    # 2. Routes + environment files
-    routes = compute_routes(unique_ods, seeds, k=k)
+    # 1. Routes + environment files
+    routes = compute_routes(unique_ods, seed=config.seed, k=k)
     save_environment_files(agents, routes.by_od)
     # Convert the agents dictionaries into AgentInfo objects. We need both:
     # generate_agents and save_environment_files still work with dictionaries,
     # but Population, Simulator and Record use AgentInfo
     agent_infos = _to_agent_infos(agents)
 
-    # 3. Pieces
+    # 2. Pieces
     simulator = SumoSimulator(network=config.network, agents=agent_infos, routes=routes)
     population = BMPopulation(
         cfg=config, agents=agent_infos, routes=routes, debug_agent_id=DEBUG_AGENT_ID
@@ -89,18 +82,18 @@ def orchestrate_training(
     record = Record(agents=agent_infos, state_path=BM_STATE_PATHS.results)
 
     # -----------------------------
-    # 4. TRAINING LOOP
+    # 3. TRAINING LOOP
     # -----------------------------
     run_days(population, simulator, record, max_days=config.max_episodes)
 
     # -----------------------------
-    # 5. SAVE OUTPUT
+    # 4. SAVE OUTPUT
     # -----------------------------
     record.save()
     _save_bm_outputs(population)
 
     # -----------------------------
-    # 6. CHECK DUE convergence
+    # 5. CHECK DUE convergence
     # -----------------------------
     if due:
         check_due_state_convergence(
@@ -117,25 +110,21 @@ def run_single_episode_BM(agents, unique_ods, seed=None):
     """
     seed = seed if seed is not None else config.seed
 
-    # 1. Reproducibility
-    rng = np.random.default_rng(seed)
-    seeds = rng.integers(0, 100000, size=config.max_attempts)
-
-    # 2. Routes + environment files
-    routes = compute_routes(unique_ods, seeds)
+    # 1. Routes + environment files
+    routes = compute_routes(unique_ods, seed=seed)
     save_environment_files(agents, routes.by_od)
     # Convert the agents dictionaries into AgentInfo objects. We need both:
     # generate_agents and save_environment_files still work with dictionaries,
     # but Population, Simulator and Record use AgentInfo
     agent_infos = _to_agent_infos(agents)
 
-    # 3. Pieces (a copy of config so this seed does not leak into it)
+    # 2. Pieces (a copy of config so this seed does not leak into it)
     cfg = copy.copy(config)
     cfg.seed = seed
     simulator = SumoSimulator(network=config.network, agents=agent_infos, routes=routes)
     population = BMPopulation(cfg=cfg, agents=agent_infos, routes=routes)
 
-    # 4. One day
+    # 3. One day
     day = 1
     simulator.simulate_day(day, population.decide(day))
 
