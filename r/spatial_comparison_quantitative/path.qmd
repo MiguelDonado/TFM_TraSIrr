@@ -66,7 +66,7 @@ fig_dir <- here("r","spatial_comparison_quantitative","figures")
 out <- list(
   quant1 = list(path = file.path(fig_dir, "path_quant1_permutation_test.txt")),
   quant2 = list(path = file.path(fig_dir, "path_quant2_pct_bm_wins.txt")),
-  # Same tables in LaTeX, for analysis_report/
+  # Same tables in LaTeX, for post_miguel_thesis/
   latex_quant1 = list(path = file.path(fig_dir, "path_quant1_permutation_test.tex")),
   latex_quant2 = list(path = file.path(fig_dir, "path_quant2_pct_bm_wins.tex"))
 )

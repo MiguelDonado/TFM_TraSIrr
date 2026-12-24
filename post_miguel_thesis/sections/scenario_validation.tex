@@ -25,8 +25,10 @@ By default, it does two things:
 \begin{itemize}
   \item \textbf{Waiting vehicles:} if a vehicle does not fit in its first edge, it waits outside
     the network until there is space, so it departs later than planned.
-  \item \textbf{Teleports:} if a vehicle is stuck for 300 seconds, SUMO removes it from the jam
-    and puts it back further along its route, where there is space.
+  \item \textbf{Teleports:} if a vehicle is stuck for 300 seconds, SUMO takes it out of the jam
+    and puts it back further along its route, where there is space. The vehicle is not removed
+    from the simulation: it still finishes its trip, but it skips part of its route, so its travel time is
+    unrealistic.
 \end{itemize}
 
 Therefore, a simulation with too much demand still finishes and gives results, but they are not
