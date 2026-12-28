@@ -292,17 +292,14 @@ cd thesis_migueldonado_project
 # 6. Clone the repository into current folder
 git clone --depth 1 https://github.com/MiguelDonado/TFM_TraSIrr.git .
 
-# 7. Pull image from docker hub
-docker pull migueldonado/thesis-app:latest
-
-# 8. Tag the pulled image so docker-compose.yml can find it
-docker tag migueldonado/thesis-app:latest thesis-app:latest
-
-# 9. Generate a .env file so containers run as you (not as root)
+# 7. Generate a .env file so containers run as you (not as root)
 echo "UID=$(id -u)" > .env
 echo "GID=$(id -g)" >> .env
 
-# 10. Bring the containers up
+# 8. Pull image from docker hub
+docker compose pull
+
+# 9. Bring the containers up
 docker compose up -d
 ```
 

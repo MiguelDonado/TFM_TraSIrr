@@ -25,7 +25,7 @@ simulation:
 network_path:
   network: "sumo/net/Popular/Sioux_Falls.net.xml"
 
-duarouter:
+routes:
   route_method: "duarouter"
   routing_algorithm: "CH"
   random_factor: 50

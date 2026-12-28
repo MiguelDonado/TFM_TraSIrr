@@ -1,0 +1,93 @@
+\section{The learning rate as a memory}
+\label{sec:lr-memory}
+
+The memory level $\gamma$ is not the only memory of the model. The learning rate $\lambda$ can also be
+seen as a memory. To see it, we rewrite the probability update as a weighted average.
+
+\subsection{The probability update as a weighted average}
+\label{sec:lr-memory-average}
+
+When agent $i$ chooses route $c$ on day $t$ and the stimulus is positive, the probability of
+choosing that route again is updated as
+\begin{equation}
+  p_i^{t+1}(c) = p_i^t(c) + \lambda \left(1 - p_i^t(c)\right) S_i^t(c)
+  \label{eq:lr-memory-update}
+\end{equation}
+
+To simplify the notation, we write $p^t$ for $p_i^t(c)$ and $S^t$ for $S_i^t(c)$. The steps are:
+\begin{align}
+  p^{t+1} &= p^t + \lambda S^t \left(1 - p^t\right)
+    && \text{(original update)} \nonumber \\
+  &= p^t + \lambda S^t - \lambda S^t \, p^t
+    && \text{(expand the bracket)} \nonumber \\
+  &= \left(1 - \lambda S^t\right) p^t + \lambda S^t
+    && \text{(group the terms with $p^t$)} \nonumber \\
+  &= \underbrace{\left(1 - \lambda S^t\right)}_{\text{weight of the past}} p^t
+    \; + \underbrace{\lambda S^t}_{\substack{\text{weight of the} \\ \text{latest experience}}}
+    \cdot \, 1
+    && \text{(write $\lambda S^t$ as $\lambda S^t \cdot 1$)}
+  \label{eq:lr-memory-average}
+\end{align}
+
+The two weights are between 0 and 1, and they sum to 1. Therefore, the new probability is a weighted
+average of two values:
+\begin{itemize}
+  \item \textbf{$p^t$:} the previous probability, which summarises everything the agent has learned
+    so far.
+  \item \textbf{1:} what the latest experience says, i.e.\ ``this route was good, always choose it''.
+\end{itemize}
+
+\textbf{Example.} Suppose that the stimulus is 1 and the learning rate is very high, almost 1. Then the
+weight of the past is almost 0, and the new probability is basically the latest signal:
+\begin{equation*}
+  p^{t+1} \approx 0 \cdot p^t + 1 \cdot 1 = 1
+\end{equation*}
+A stimulus of 1 is the signal that this is the best route, i.e.\ the one with the lowest perceived
+travel time. After receiving it, the agent does not care what probability the route had before: they
+commit completely to it. This needs both a very high learning rate and a very strong signal. If the
+stimulus is lower than 1, the past probability is still taken into account. For instance, with a
+stimulus of 0.5, the weight for the past probability is around 0.5, even if the learning rate is almost 1.
+
+If the stimulus is negative, something very similar happens, with $|S^t|$ instead of $S^t$ in the
+weights.
+
+\subsection{Learning rate and inertia}
+\label{sec:lr-memory-inertia}
+
+The weight of the past is $1 - \lambda |S^t|$, so the learning rate controls how much the agent keeps
+of what they had already learned:
+\begin{itemize}
+  \item \textbf{Low learning rate:} a lot of inertia. The policy of the new day is similar to the
+    policies of the previous days. It is a long memory.
+  \item \textbf{High learning rate:} little inertia. What the agent was doing before hardly matters, and
+    the policy can change drastically from one day to the next. It is a short memory.
+\end{itemize}
+
+\textbf{Example.} An agent is on day 51. With a low learning rate, the probabilities of days 48, 49 and
+50 still have a great influence on the ones of day 51 (high inertia). With a high learning rate, they hardly matter:
+the probabilities can change drastically from day 50 to day 51.
+
+The weight of the past also depends on the stimulus. If the stimulus is close to 0, the policy hardly changes,
+even with a high learning rate.
+
+\subsection{Difference with the memory level}
+\label{sec:lr-memory-difference}
+
+Both parameters can be seen as memories. The difference between them is not that one is short-term and
+the other long-term. The difference is what they act on:
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lp{5.4cm}p{5.4cm}}
+    \toprule
+    & Memory level ($\gamma$) & Learning rate ($\lambda$) \\
+    \midrule
+    Acts on & The information used to form the perceptions (past travel times) & The route choice
+      probabilities learned so far \\
+    \addlinespace
+    Controls & How much the agent remembers of what they have experienced & How much the agent keeps
+      of their previous policy (inertia) \\
+    \bottomrule
+  \end{tabular}
+  \caption{The memory level and the learning rate as memories.}
+  \label{tab:lr-memory-difference}
+\end{table}
