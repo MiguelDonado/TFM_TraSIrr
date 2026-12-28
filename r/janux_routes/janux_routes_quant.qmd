@@ -1,0 +1,110 @@
+---
+title: "Report"
+author: "Miguel Angel Donado Fernandez"
+date: "28/dec/2026"
+format:
+  html:
+    self-contained: true
+execute:
+  warning: false
+  message: false
+editor_options:
+  chunk_output_type: console
+---
+
+**JanuX routes:** Under the rational experiment setting, analyze which JanuX
+  configurations (number of routes per OD pair and $\beta$) make the BM model
+  converge towards DUE
+
+**Quantitative analysis**
+1. Percentage of converged seeds (below 5%) for each JanuX configuration
+
+**Grouping variables**: number of routes per OD pair ($k$) and $\beta$
+
+```{r}
+#| label: setup
+
+# To make sure r virtual environment is loaded when executing this script from python
+library(renv)
+renv::load()
+library(tidyverse)
+library(arrow)
+```
+
+```{r}
+#| label: load_custom_functions
+
+library(here)
+
+# Load load_rq_data() helper (reads r/<RQ>/data parquet files)
+source(file = here("r","shared","load.R"))
+
+# Load convergence metrics (did it converge to DUE?)
+source(file = here("r","shared","metrics","convergence.R"))
+```
+
+```{r}
+#| label: output_paths
+
+fig_dir <- here("r","janux_routes","figures")
+out <- list(
+  quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.txt")),
+  # Same table in LaTeX
+  latex_quant1 = list(path = file.path(fig_dir, "quant1_pct_converged_seeds.tex"))
+)
+
+# Remove previous outputs of this script so only freshly generated files remain
+dir.create(fig_dir, showWarnings = FALSE, recursive = TRUE)
+paths <- map_chr(out, "path")
+file.remove(paths[file.exists(paths)])
+```
+
+```{r}
+#| label: data
+
+data <- load_rq_data("janux_routes")
+```
+
+```{r}
+#| label: quant1_pct_converged_seeds
+
+# Question: which JanuX configurations make the seeds converge towards DUE?
+# A seed converges if the R-gap of its final episode is <= 5%.
+#
+# Grouping:
+#   Input (bm_rgap):                         1 row per run_id x episode
+#   1. by run_id:                            keep the final episode
+#                                            -> 1 row per run_id
+#   2. by n_routes_per_OD and janux_beta:    % of seeds that converge
+#                                            -> 1 row per configuration
+pct_converged_seeds <- data$bm_rgap |>
+  # Stored as text ("-5", "-15", "-30"): as numbers, they are sorted correctly
+  mutate(
+    n_routes_per_OD = as.numeric(n_routes_per_OD),
+    janux_beta      = as.numeric(janux_beta)
+  ) |>
+  pct_converged_runs(
+    threshold  = convergence_threshold,
+    group_vars = c("n_routes_per_OD", "janux_beta")
+  ) |>
+  # Best configurations first
+  arrange(desc(pct_converged), desc(min_rgap), max_rgap)
+
+pct_converged_seeds
+write.table(pct_converged_seeds, file = out$quant1$path)
+
+# LaTeX version
+# linesep = "": otherwise kable adds extra space every 5 rows
+pct_converged_seeds |>
+  select(
+    "$k$"                       = n_routes_per_OD,
+    "$\\beta$"                  = janux_beta,
+    "Seeds"                     = n_runs,
+    "Converged"                 = n_converged,
+    "$P_{\\text{seeds}}$ (\\%)" = pct_converged,
+    "Min R-gap (\\%)"           = min_rgap,
+    "Max R-gap (\\%)"           = max_rgap
+  ) |>
+  knitr::kable(format = "latex", booktabs = TRUE, digits = 2, escape = FALSE, linesep = "") |>
+  writeLines(out$latex_quant1$path)
+```

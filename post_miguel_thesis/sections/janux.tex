@@ -104,7 +104,8 @@ routes. There are three ways of selecting them:
   \item \textbf{Weight:} it has to be set to \texttt{"travel\_time"}. With the default value, the
     distance to $B$ is measured in number of edges instead of travel time.
   \item \textbf{Value of $\beta$:} the travel times in our network are small, so the drivers would be
-    too distracted with the default value ($-1.5$). A more negative one, such as $-15$, is better.
+    too distracted with the default value ($-1.5$). A more negative one is better. The value we use is
+    chosen in Section~\ref{sec:janux-configuration}.
   \item \textbf{Adaptive $\beta$:} if the drivers are too focused, they all take the same few routes,
     and there may be fewer than $k$ different ones. In that case, JanuX sends new drivers until there
     are $k$. If \texttt{adaptive} is used, these new drivers are increasingly more distracted, so it is
@@ -122,7 +123,8 @@ routes. There are three ways of selecting them:
 \subsection{Using it with Bush--Mosteller}
 \label{sec:janux-bm}
 
-If the BM algorithm is used with warm-up episodes, JanuX has to be used carefully. Two things should be taken into account: 
+The BM algorithm is sensitive to the route set. With worse alternatives and random warm-up episodes, it
+can end further from DUE. Therefore, JanuX has to be used carefully. Two things should be taken into account:
 \begin{enumerate}
   \item \textbf{Complete route sets, but with worse alternatives.} With the previous method, only around half of the OD pairs
     reached 8 routes, whereas JanuX finds 8 routes for all of them. This complete set also contains
@@ -132,14 +134,62 @@ If the BM algorithm is used with warm-up episodes, JanuX has to be used carefull
     and congestion with the same demand. As a result, the agents form a very high expected travel time (ET),
     especially with perfect memory, because they never forget these jams. Then, when the learning
     starts, even the bad routes look good compared with the ET.
+
+    However, looking better than the ET is not enough for an agent to settle on a bad route: the stimulus
+    also has to be large, so probabilities can be updated considerably. The stimulus is relative, how good the chosen 
+    route it is compared to the best route.
+    \begin{equation}
+      S(c) = \frac{ET - PT_c}{\max_r \left(ET - PT_r\right)}
+      \label{eq:janux-stimulus}
+    \end{equation}
+    where $PT_r$ is the perceived travel time of route $r$. Therefore, one could think that a bad route
+    always receives a very small stimulus, because the good routes are much better. This is not the case,
+    because the good routes were also used during the jams of the warm-up, so their perceived travel times
+    are high too. The difference between good and bad routes becomes smaller, the stimulus of a bad route
+    is not small, and some agents may settle on it.
 \end{enumerate}
 
-There are three ways to solve it:
+\paragraph{Possible solutions.} There are three ways to solve it:
 \begin{itemize}
   \item \textbf{Fewer routes per OD pair}
   \item \textbf{Less demand}
   \item \textbf{More focused drivers}, so the alternatives are closer to
     the shortest path (better routes).
+\end{itemize}
+
+\subsection{Chosen configuration}
+\label{sec:janux-configuration}
+
+When JanuX is used to generate the routes, we use $k = 5$ routes per OD pair and $\beta = -30$.
+
+To choose these values, we tested 9 configurations, with 10 seeds each: $k \in \{3, 5, 8\}$ and
+$\beta \in \{-5, -15, -30\}$. We used the rational setting with 2000 agents, because there the seeds
+converged with the previous method. A seed converges if the R-gap of its last episode is at most 5\%.
+
+% Code: quant1_pct_converged_seeds in r/janux_routes/janux_routes_quant.qmd
+\begin{table}[H]
+  \centering
+  \tableinput{janux_routes}{quant1_pct_converged_seeds.tex}
+  \caption{Percentage of converged seeds for each JanuX configuration, from best to worst.}
+  \label{tab:janux-configuration}
+\end{table}
+
+Table~\ref{tab:janux-configuration} shows that the route set matters:
+\begin{itemize}
+  \item \textbf{Number of routes:} with $k = 8$, at most 1 of the 10 seeds converges, for any $\beta$.
+  \item \textbf{Value of $\beta$:} for each $k$, the most distracted drivers ($\beta = -5$) give the
+    fewest converged seeds.
+\end{itemize}
+Both results agree with the explanation in Section~\ref{sec:janux-bm}: with worse alternatives, the
+algorithm ends further from equilibrium. However, the number of warm-up episodes is $3k$, so a
+larger $k$ also means a longer warm-up, and this experiment does not separate the two effects.
+
+All the seeds converge with only two configurations: $k = 3$, $\beta = -15$ and $k = 5$, $\beta = -30$. We
+choose the second one for two reasons:
+\begin{itemize}
+  \item \textbf{More alternatives:} the agents choose among 5 routes instead of 3.
+  \item \textbf{R-gaps closer to 0:} its lowest R-gap is less negative. Negative values come from the
+    approximation error of the R-gap (time aggregation), so values far below 0 are less reliable.
 \end{itemize}
 
 \subsection{Choosing the method}

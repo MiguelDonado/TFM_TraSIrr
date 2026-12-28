@@ -13,7 +13,7 @@ Config hyperparameter groups
   Demand              — n_agents, min_distance_factor, maxtries
   Simulation time     — warm_up_time, simulation_time, end_time (derived)
   Network & scenario  — network path, OD space size, fringe factor
-  Duarouter           — routing algorithm, n_routes_per_OD
+  Routes              — routing algorithm, n_routes_per_OD
   Stopping rule       — max_episodes, tolerance, k_no_change
   DUE convergence     — threshold_density, duaIterate settings
   Flags               — episodes_gui, gui flags
@@ -156,7 +156,7 @@ class Config:
     fringe_factor: int
 
     #####################
-    # 7. Duarouter
+    # 7. Routes (how they are generated: see route_method below)
     #####################
     routing_algorithm: str  # CH is faster than Djistra
     n_threads: int  # If we want to ensure reproducibility should be 1 :(
@@ -219,7 +219,8 @@ class Config:
     # Only for route_method = "janux"
     # How distracted the drivers are: close to 0 = very distracted (long detours),
     # very negative = focused (they almost always take the edge closest to the destination)
-    janux_beta: float = -15.0
+    # -30 was chosen with the janux_routes study
+    janux_beta: float = -30.0
     # Number of drivers sent per OD pair. If they do not find k different routes,
     # JanuX keeps sending more
     janux_num_samples: int = 100

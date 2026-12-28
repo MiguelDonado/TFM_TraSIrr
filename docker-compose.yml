@@ -2,16 +2,25 @@ services:
   app:
     user: "${UID}:${GID}"
     build: .
-    image: thesis-app
+    image: migueldonado/thesis-app:latest
+    # The user of the container (UID) has no name and no home folder inside the image.
+    # Without these two, Matplotlib and MLflow print warnings
+    environment:
+      HOME: /tmp  # A folder where any user can write
+      USER: thesis  # Just a label
     volumes: 
       - .:/workspace
     working_dir: /workspace
     # Keeps the container alive so you can execute commands on a running container
     # like 'docker-compose exec app ...' repeteadly
-    command: sleep infinity
+  command: sleep infinity
   mlflow:
     user: "${UID}:${GID}"
-    image: thesis-app
+    image: migueldonado/thesis-app:latest
+    # Same as in app
+    environment:
+      HOME: /tmp
+      USER: thesis
     volumes:
       - .:/workspace
     working_dir: /workspace

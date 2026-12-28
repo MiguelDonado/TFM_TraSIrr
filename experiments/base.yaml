@@ -21,10 +21,12 @@ simulation:
 network_path:
   network: "sumo/net/Popular/Sioux_Falls.net.xml"
 
-duarouter:
-  routing_algorithm: "CH"
+routes:
+  route_method: "janux"
+  routing_algorithm: "CH"  # duarouter computes the shortest path of each OD
   n_threads: 7
   n_routes_per_OD: 5
+  janux_beta: -30  # chosen with the janux_routes study
 
 stopping_rule:
   max_episodes: 150

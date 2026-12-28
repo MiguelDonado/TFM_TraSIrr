@@ -15,7 +15,7 @@ permissions:
   pull-requests: read
 
 jobs:
-  # Looks at the changed files. If only docs or RQ designs changed, the tests are skipped.
+  # Looks at the changed files. If only docs, LaTeX or RQ designs changed, the tests are skipped.
   # A skipped job counts as passed, so the PR can still be merged
   changes:
     runs-on: ubuntu-latest
@@ -33,6 +33,7 @@ jobs:
               - '**'
               - '!**/*.md'
               - '!experiments/*/design*.yaml'
+              - '!post_miguel_thesis/**'
 
   golden-test:
     # Wait for the changes job, and skip this job if no code changed

@@ -1,0 +1,4 @@
+source: janux_routes
+params: [seed, n_routes_per_OD, janux_beta, warm_up]
+artifacts:
+  bm_rgap: DUE/BM/R-gap/rgap.parquet
