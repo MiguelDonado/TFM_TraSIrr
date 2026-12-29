@@ -1,0 +1,184 @@
+\section{Luxembourg SUMO Traffic (LuST) Scenario: Traffic Demand Evaluation}
+\label{sec:lust}
+
+This paper\footnote{L.~Codecá, R.~Frank, S.~Faye and T.~Engel, ``Luxembourg SUMO Traffic (LuST)
+Scenario: Traffic Demand Evaluation'', \emph{IEEE Intelligent Transportation Systems Magazine}, 2017.
+\url{https://doi.org/10.1109/MITS.2017.2666585}. Scenario:
+\url{https://github.com/lcodeca/LuSTScenario}.} builds a realistic SUMO scenario (network + demand) of
+Luxembourg City for a full day, \textbf{and validates it with real data}.
+
+\subsection{Motivation}
+
+The scenario comes from the telecommunications world. It was created to simulate
+communications between vehicles, where the position and behavior of each individual vehicle
+matter. This is why they use a microscopic simulator.
+
+\subsection{How the scenario is built}
+\label{sec:lust-construction}
+
+\begin{enumerate}
+  \item \textbf{Network:} imported from OpenStreetMap, and corrected by hand. It covers 156~km$^2$, with
+    930~km of roads and 203 traffic lights.
+    \begin{itemize}
+      \item \textbf{Points of interest (POIs):} they also took from OpenStreetMap the location of schools,
+        workplaces and residential areas, which are used to generate the demand (next step), and
+        the shape of buildings and car parks.
+      \item \textbf{Problem with OpenStreetMap:} it stores streets as nodes and edges, with their length
+        and shape, but without the width of the lanes. When the network is converted to SUMO, the lanes
+        get a real width, so some roads may overlap with buildings. This is one of the reasons why
+        corrections were needed.
+    \end{itemize}
+  \item \textbf{Initial demand:} generated with ACTIVITYGEN, a SUMO tool that creates the daily trips
+    of a population (work, school, free time).
+    \begin{itemize}
+      \item \textbf{Input:} the road network of the previous step, and a description of the population,
+        based on real demographic data published by the government (e.g.\ population and age
+        distribution).
+      \item \textbf{Output:} a list of individual trips, each one with its origin, destination and
+        departure time. It is not an aggregated OD matrix, but one could be obtained by
+        counting the trips of each OD pair.
+    \end{itemize}
+  \item \textbf{Adjustments to the demand:} the output of ACTIVITYGEN was not realistic enough, so they
+    tuned it. They also added the transit traffic (vehicles that start and end outside the city, and
+    use the highway), and the buses, based on the real bus lines.
+  \item \textbf{Routes:} buses and transit traffic follow fixed routes. The routes of the local
+    traffic are computed with the methods of Section~\ref{sec:lust-routes}.
+\end{enumerate}
+
+The result is around 288\,000 vehicles in 24 hours. The number of running vehicles changes over the day:
+it grows until the morning peak (around 08:15), decreases, has a lower peak at lunch time, and grows
+again until the evening peak (around 18:30).
+
+\subsection{How the routes are computed}
+\label{sec:lust-routes}
+
+They compare three options:
+\begin{itemize}
+  \item \textbf{One-shot duarouter (DUA-T), the worst case:} each vehicle takes the optimal route of an
+    \emph{empty} network, so congestion is ignored.
+  \item \textbf{duaIterate (DUE-T), the best case:} it runs 50 iterations to approximate the dynamic user
+    equilibrium. The results were stable after the first 10.
+  \item \textbf{One-shot duarouter with rerouting:} vehicles start with the DUA-T routes, but a
+    percentage of them can change their route during the trip. At fixed time intervals, SUMO computes
+    their optimal route from their current position, using the current state of the network. They
+    only change if the new route is faster.
+\end{itemize}
+
+These route choice models, are compared looking at the \textbf{time lost}: the actual duration of a trip minus its duration on an
+empty network. They tested from 10\% to 100\% of vehicles with rerouting, and intervals from 30 to 900
+seconds:
+\begin{itemize}
+  \item The largest improvement appears between 50\% and 75\% of vehicles. Above 75\%, there is
+    little improvement.
+  \item They recommend \textbf{75\% of vehicles and an interval of 300 seconds}, which is close to the
+    equilibrium of duaIterate.
+\end{itemize}
+
+\paragraph{Why rerouting instead of duaIterate?} The authors prefer one-shot duarouter with rerouting
+over duaIterate, which they keep as the best case to compare with. There are two reasons:
+\begin{itemize}
+  \item \textbf{The equilibrium is fixed:} it is only valid for that exact set of vehicles, origins,
+    destinations and departure times. If something changes (e.g.\ one more vehicle), it has to be
+    computed again. With rerouting, vehicles adapt to the changes during the simulation.
+  \item \textbf{The equilibrium is too optimized:} it is unlikely that the traffic of a real city
+    reaches that level of optimization.
+\end{itemize}
+
+\subsection{How the scenario is validated}
+\label{sec:lust-validation}
+
+\paragraph{Empirical data.} They use Floating Car Data (FCD): vehicles record their position while they
+drive. Each sample contains the latitude, the longitude and the speed of a vehicle at one moment. The data was collected in Luxembourg City between
+March and April 2015, from 06:00 to 22:00. It has more than 6 million samples, from more than 14\,000
+trips. The data is not public, and the paper does not explain which vehicles or devices
+recorded it.
+
+\paragraph{Simulated data.} They simulate the demand generated in Section~\ref{sec:lust-construction}, with
+the routes of Section~\ref{sec:lust-routes} (duaIterate, or duarouter with rerouting). During the
+simulation, they record the FCD of the vehicles, i.e.\ the same information as in the real data (latitude,
+longitude and speed of each vehicle at each moment). Therefore, there is one simulated FCD dataset for
+each way of computing the routes, and each one can be compared with the real one.
+
+\subsubsection*{Validation process}
+
+Each observation is the speed of one vehicle at one moment, so a
+single trip contributes many observations. All the observations of a time window are put together, and 
+the speed distribution of the empirical data is compared with the speed distribution of the simulated data. The windows are the morning peak (07:30--08:30), the afternoon off-peak
+(15:30--16:30) and the whole day.
+
+The speed distributions are compared quantitatively with the Kolmogorov--Smirnov distance, and
+qualitatively with the quantile-quantile plot:
+\begin{itemize}
+  \item \textbf{Kolmogorov--Smirnov distance ($D$):} it fixes a \emph{speed}, and compares the percentage of
+    observations at or below that speed in both datasets. This is repeated for all the speeds, and the
+    maximum difference is the distance. Speeds are continuous, not only integers, but it is enough to
+    check the ones observed in the data. For example, if 30\% of the real observations are at or
+    below 10~m/s, and 45\% of the simulated ones, the difference at that speed is 0.15. It goes from 0
+    (equal distributions) to 1.
+  \item \textbf{Quantile-quantile plot:} it fixes a \emph{percentile}, and compares the speeds. Each point
+    is the value of the same percentile in both datasets: percentile 1 of A vs.\ percentile 1 of B,
+    percentile 2 of A vs.\ percentile 2 of B, etc. If the distributions are equal, all the points are on
+    the diagonal.
+\end{itemize}
+
+\paragraph{Results.} The percentage of vehicles with rerouting that is closest to the equilibrium
+(75\%) is not the one that is closest to the real data (50\%):
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llc}
+    \toprule
+    Comparison & Time window & $D$ \\
+    \midrule
+    Rerouting 75\% vs.\ duaIterate & Whole day & 0.026 \\
+    Rerouting 50\% vs.\ real data & Morning peak & 0.157 \\
+    Rerouting 50\% vs.\ real data & Afternoon off-peak & 0.158 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Distance between speed distributions reported in the paper. Rerouting interval of 300
+    seconds.}
+  \label{tab:lust-ks}
+\end{table}
+
+The mean speeds are also similar: 16.4~m/s in the real data, 15.8~m/s with 50\% rerouting, and
+16.1~m/s with duaIterate.
+
+\paragraph{Differences with reality.} The authors explain them with:
+\begin{itemize}
+  \item \textbf{Pedestrians and bicycles:} they are not simulated, so the congestion they create is
+    missing, especially in residential areas and around places such as schools.
+  \item \textbf{Simplified network:} the network of the residential areas is almost the same as the real
+    one, but the areas with main roads had to be simplified a lot, e.g.\ some main roads are merged, and
+    have more lanes than in reality. 
+  \item \textbf{Traffic lights:} their timing is not the real one.
+  \item \textbf{Driver behavior:} real drivers get distracted, and do not always respect the speed limit.
+\end{itemize}
+
+\subsection{Why real FCD data is not used as the demand}
+\label{sec:lust-fcd-demand}
+
+The authors had access to real FCD, but they use it only as a \textbf{validation tool}, and not to obtain
+the demand. The paper does not explain why, but the most likely reason is the \textbf{small sample}: around
+14\,000 trips, collected between March and April, whereas the scenario has around 288\,000 vehicles in a
+single day. Even if the origin and destination of each recorded trip were known, the total number of
+vehicles would not be, and most OD pairs would have few or no trips.
+
+\paragraph{Why is a small sample enough for the validation?} The speed of a vehicle depends on the traffic
+around it. If a road is congested, the few recorded vehicles are also slow. Therefore, a small sample can
+describe the speeds of the city, but not how many vehicles there are, or where they go.
+
+\paragraph{Takeaway.} With a small sample of unknown origin, it is safer to generate the demand from
+demographic data, which covers the whole population, and keep the FCD as an independent validation check, than to
+directly extrapolate the demand from the FCD.
+
+\subsection{Considerations}
+
+\begin{itemize}
+  \item \textbf{The p-value does not support their conclusion.} They report $p < 0.05$ and conclude that
+    the distributions are similar. However, the null hypothesis of the Kolmogorov--Smirnov test is that
+    both distributions are equal, so a small p-value rejects it. With millions of observations, even
+    tiny differences are significant. The evidence of similarity is the value of $D$, not the
+    p-value.
+  \item \textbf{Only speeds are validated.} Similar speeds do not prove that the origins, destinations
+    and routes of the vehicles are also realistic.
+\end{itemize}

@@ -1,0 +1,59 @@
+# Network and demand from the URB repository (a part of the LuST scenario):
+# https://github.com/COeXISTENCE-PROJECT/URB
+# South Bonnevoie (Luxembourg), 07:45-08:30, 3063 agents
+configuration_name:
+  config_name: luxembourg
+
+randomness:
+  seed: 42
+
+numerical_constants:
+  epsilon: 1.0e-8
+
+learning:
+  algorithm: "BM"
+  learning_rate: 0.3
+  memory_level: 1
+
+simulation:
+  simulation_time: 2460  # + warm_up_time = 2760 s (the last agent departs at 2700)
+  warm_up_time: 300
+
+network_path:
+  network: "sumo/net/URB_LUST/luxembourg_south_bonnevoie_no_segmented_humans.net.xml"
+
+demand:
+  agents_file: "sumo/net/URB_LUST/agents.csv"
+  od_file: "sumo/net/URB_LUST/od_luxembourg_south_bonnevoie_no_segmented_humans.txt"
+
+# Not used. They are only here because config.py requires them
+unused:
+  n_agents: 1  
+  min_distance_factor: 1
+  maxtries: 1
+  max_size_od_space: 1
+  fringe_factor: 1
+
+routes:
+  route_method: "janux"
+  routing_algorithm: "CH" 
+  n_threads: 7
+  n_routes_per_OD: 5
+  janux_beta: -30 
+
+stopping_rule:
+  max_episodes: 20  # only for the first test (learning starts after 15 episodes)
+  tolerance_stopping_rule: 0.01
+  k_no_change: 3
+
+interval_time:
+  fixed_time_min: 0.5  # minutes
+
+due_convergence:
+  threshold_density: 40
+  duaIterate_max_iterations: 1
+  duaIterate_step_length: 0.1
+
+mode_and_flags:
+  last_episode_gui_alg: false
+  last_episode_gui_duaIterate: false

@@ -1,0 +1,56 @@
+\section{URB: networks and demand from the COeXISTENCE project}
+\label{sec:urb}
+
+URB is a benchmark of routing algorithms from the COeXISTENCE project. Its GitHub repository is
+\url{https://github.com/COeXISTENCE-PROJECT/URB}.
+
+The folder \texttt{networks} of the repository contains 11 networks (French towns, Ingolstadt and
+Luxembourg), each one in its own folder. The folder of each network contains:
+\begin{itemize}
+  \item \textbf{Network-related files:} the streets, intersections and traffic lights.
+  \item \textbf{Demand-related files:} the drivers, with their origin, destination and departure time. The
+    demand is fixed.
+  \item \textbf{Route-related files:} the route alternatives of each OD pair.
+\end{itemize}
+
+From all of them, \textbf{we use the folder
+\texttt{luxembourg\_south\_bonnevoie\_no\_segmented\_humans}}, for the reasons given in
+Section~\ref{sec:urb-congestion}. Its files are explained below.
+
+\subsection{Network-related files}
+\label{sec:urb-network-files}
+
+There are many files, but \textbf{we only need the \texttt{.net.xml}}. It is the
+final network, built by the SUMO tool \texttt{netconvert} from the rest of the files: nodes
+(\texttt{.nod.xml}), edges (\texttt{.edg.xml}), connections (\texttt{.con.xml}), traffic lights
+(\texttt{.tll.xml}) and street types (\texttt{.typ.xml}).
+\subsection{Demand-related files}
+\label{sec:urb-demand-files}
+
+\begin{itemize}
+  \item \textbf{\texttt{agents.csv}:} one row per driver, with its origin, destination and departure time.
+    Origins and destinations are numbers, and the file \texttt{od\_*.txt} translates them into edges.
+  \item \textbf{\texttt{demand\_routes.csv}:} the trace (route) of each driver. We do not
+    need it, because our agents learn their own routes.
+\end{itemize}
+
+\subsection{Route-related files}
+\label{sec:urb-route-files}
+
+The folder \texttt{clustered\_routes} contains route alternatives that are already
+computed for each OD pair. Similar routes are grouped, and one representative of each group is kept, so
+there are at most 4 routes per OD pair.
+
+\subsection{Why this network is interesting}
+\label{sec:urb-congestion}
+
+\begin{itemize}
+  \item \textbf{Realistic demand:} it is a part of the LuST scenario. It covers an area of
+    $1.5 \times 1.1$~km around South Bonnevoie, between 07:45 and 08:30 (the morning peak). The vehicles
+    that cross the area in that period are its 3063 drivers.
+  \item \textbf{Congestion builds up over time:} we did a quick test in SUMO, where all the drivers take
+    their shortest path in free-flow conditions. The number of vehicles in the network grows from around
+    130 to 420 during the 45 minutes, although the departures are constant over time.
+\end{itemize}
+
+The test does not include learning, so it is still unknown whether the BM model converges in this network.
