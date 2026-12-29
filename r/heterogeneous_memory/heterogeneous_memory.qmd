@@ -84,15 +84,13 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("heterogeneous_memory", files = c(
-  "bm_rgap",
-  "dua_rgap",
-  "od_routes",
-  "demand_odt",
-  "cost_paths",
-  "bm_results",
-  "flow_paths"
-))
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "heterogeneous_memory",
+  files = c("bm_rgap", "dua_rgap", "od_routes", "demand_odt", "bm_results", "flow_paths"),
+  lazy  = c("bm_results", "flow_paths")
+)
 ```
 
 ```{r}
@@ -113,10 +111,12 @@ exploration_phase_floor <- get_exploration_phase_floor(data$bm_rgap)
 
 # Make sure agents have heteregeneous memory
 heterogeneous_memory_agents <- data$bm_results |> 
-  filter(heterogeneous_memory == "True") |> 
-  group_by(agent_id) |> 
-  slice_head(n=1) |> 
-  select(agent_id, memory_level, heterogeneous_memory)
+  filter(heterogeneous_memory == "True") |>
+  # 1 row per run and agent: the memory level of an agent is the same during the
+  # whole run, but different in each run (seed)
+  distinct(run_id, agent_id, memory_level) |>
+  # Load only these rows into memory
+  collect()
 
 empirical_mean <- mean(heterogeneous_memory_agents$memory_level)
 theorical_mean <- unique(as.numeric(data$bm_rgap$memory_mean))
