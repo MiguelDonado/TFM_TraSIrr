@@ -93,7 +93,16 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("rational")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "rational",
+  files = c(
+    "bm_rgap", "bm_refined_rgap", "bm_rgap_by_od", "dua_rgap_by_od",
+    "demand_odt", "agents_od", "summary", "rewards", "actions"
+  ),
+  lazy = c("summary", "rewards", "actions")
+)
 ```
 
 ```{r}
@@ -295,6 +304,9 @@ interval_labels <- levels(refined_rgap_df_agg$interval_group)
 #                                           -> 1 row per seed x regime x episode x group
 network_state_df <- data$summary |>
   filter(seed %in% representative_seeds) |>
+  select(seed, n_agents, fixed_time_min, episode, time, running, halting) |>
+  # Load only the representative seeds into memory
+  collect() |>
   # Second of the simulation -> time interval (fixed_time_min: length of the interval)
   mutate(time_interval = time %/% (as.numeric(fixed_time_min) * 60)) |>
   # Only the intervals of plot 2: without the warm-up of the network, and without the
@@ -502,12 +514,21 @@ top_od_pairs <- agents_od_run |>
   slice_head(n = 2) |>
   mutate(od_id = c("A", "B"))
 
-drivers_df <- data$rewards |>
+# Travel time and route of each driver: load only the selected run into memory
+selected_run <- unique(agents_od_run$run_id)
+
+rewards_run <- data$rewards |>
+  filter(run_id == selected_run) |>
   select(run_id, episode, agent_id, travel_time = reward) |>
-  inner_join(
-    select(data$actions, run_id, episode, agent_id, route = action),
-    by = c("run_id", "episode", "agent_id")
-  ) |>
+  collect()
+
+actions_run <- data$actions |>
+  filter(run_id == selected_run) |>
+  select(run_id, episode, agent_id, route = action) |>
+  collect()
+
+drivers_df <- rewards_run |>
+  inner_join(actions_run, by = c("run_id", "episode", "agent_id")) |>
   inner_join(
     select(agents_od_run, run_id, agent_id = id, origin, destination, departure_time, warm_up_time),
     by = c("run_id", "agent_id")
