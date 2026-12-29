@@ -11,6 +11,10 @@
 # files: optional character vector of file names without extension, e.g.
 #        c("bm_rgap", "od_routes"), to read only those (useful to skip large
 #        files like bm_results). NULL (default) reads every parquet in the folder.
+# lazy:  optional character vector of file names without extension. These files are
+#        opened with arrow, but not loaded into memory. Use it for big tables.
+#        Filter and select them with dplyr, and call collect() at the end to get
+#        a data frame. NULL (default) loads every file into memory.
 #
 # Examples:
 #   # Load every parquet file in r/learning_rate/data
@@ -19,7 +23,11 @@
 #   # Load only some files (skips large ones like bm_results)
 #   data <- load_rq_data("learning_rate", files = c("bm_rgap", "od_routes"))
 #   data$bm_rgap   # data frame read from r/learning_rate/data/bm_rgap.parquet
-load_rq_data <- function(rq, files = NULL) {
+#
+#   # Open bm_results without loading it: only the filtered rows enter memory
+#   data <- load_rq_data("learning_rate", lazy = "bm_results")
+#   data$bm_results |> filter(seed == "42") |> select(episode, p) |> collect()
+load_rq_data <- function(rq, files = NULL, lazy = NULL) {
   data_dir <- here("r", rq, "data")
 
   paths <- if (is.null(files)) {
@@ -35,12 +43,31 @@ load_rq_data <- function(rq, files = NULL) {
 
   # basename(paths): Returns filename (extension included)
   # file_path_sans_ext(): Remove extension
-  # setnames(): Creates a named vector
-  # map(read_parquet): To each element of the vector, apply the function to the
-  # value of the element. We get a named vector, with df as values.
-  paths |>
-    set_names(tools::file_path_sans_ext(basename(paths))) |>
-    map(read_parquet)
+  # set_names(): Creates a named vector: the values are the paths, and the names
+  # are the file names without extension, e.g. c(bm_rgap = ".../bm_rgap.parquet")
+  paths <- set_names(paths, tools::file_path_sans_ext(basename(paths)))
+
+  # Check that every file in lazy is one of the files to load. Without this check,
+  # a typo in lazy would be ignored, and the big table would be loaded into memory.
+  # setdiff(): Returns the elements of lazy that are not in names(paths)
+  not_found <- setdiff(lazy, names(paths))
+  if (length(not_found) > 0) {
+    stop("File(s) in lazy not found: ", paste(not_found, collapse = ", "))
+  }
+
+  # imap(): Like map(), but the function receives two things from each element of
+  # the vector: its value (path) and its name (name). We need the name to know if
+  # the file is in lazy.
+  # - In lazy:     open_dataset() 
+  # - Not in lazy: read_parquet()
+  # We get a named list, with one element per file (e.g. data$bm_rgap).
+  imap(paths, \(path, name) {
+    if (name %in% lazy) {
+      open_dataset(path)
+    } else {
+      read_parquet(path)
+    }
+  })
 }
 
 # Episode at which learning starts (end of the exploration / warm-up phase).

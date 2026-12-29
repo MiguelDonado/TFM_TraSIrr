@@ -64,7 +64,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("risk_aversion")
+data <- load_rq_data("risk_aversion", files = "bm_rgap")
 ```
 
 ```{r}
