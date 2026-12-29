@@ -84,7 +84,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("nonlinear_response")
+data <- load_rq_data("nonlinear_response", files = c("bm_rgap", "bm_results"))
 ```
 
 ```{r}
