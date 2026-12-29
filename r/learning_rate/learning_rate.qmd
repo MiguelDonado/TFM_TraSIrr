@@ -84,7 +84,13 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("learning_rate")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "learning_rate",
+  files = c("bm_rgap", "agents_od", "demand_odt", "od_routes", "bm_results", "flow_paths"),
+  lazy  = c("bm_results", "flow_paths")
+)
 ```
 
 ```{r}
@@ -621,13 +627,15 @@ agents_last_episode_info <- data$bm_results |>
     n_agents == 2000,
     agent_id %in% agents_representative_od_df$agent_id
   ) |> 
-  select(-c(run_id, seed, warm_up, learning_rate, n_agents)) |> 
-  group_by(agent_id) |> 
-  filter(
-    episode == max(episode)
-  ) |> 
   select(
     episode, agent_id, route_id, PT
+  ) |>
+  # Load the filtered rows into memory before the next step, because arrow
+  # doesn't support max() inside filter()
+  collect() |>
+  group_by(agent_id) |>
+  filter(
+    episode == max(episode)
   )
 
 # 5. Handling some things to convert path variable to factor
