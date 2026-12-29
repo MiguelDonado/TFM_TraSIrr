@@ -148,12 +148,27 @@ def _build_janux_network():
 def _count_routes(network, origin, dest, k):
     """
     Input:  network (from _build_janux_network), origin, dest, k
-    Output: number of different routes (without loops) that exist from origin
-            to dest, counting up to k
-    Logic:  shortest_simple_paths: gives back a generator that allow us to get the 
+    Output: number of different routes (without loops) that JanuX can find from
+            origin to dest, counting up to k
+    Logic:  JanuX always goes straight to dest when it is the next edge. So, from
+            the edges connected to dest, we remove all the options except dest.
+            Otherwise, we would count routes that JanuX can never find, and it
+            would never stop looking for them.
+            shortest_simple_paths: gives back a generator that allow us to get the
             k shortest-paths.
             islice: ask for only k paths
+    Example: origin A and dest D are next to each other. From A, a driver can go
+            to D or to B, so the network has two routes: A -> D and A -> B -> D.
+            JanuX always takes A -> D. If we asked it for 2 routes, it would
+            never stop. Removing the option A -> B, we count only 1.
     """
+    # Copy: the original network is still needed to generate the routes
+    network = network.copy()
+    for edge in list(network.predecessors(dest)):
+        for next_edge in list(network.successors(edge)):
+            if next_edge != dest:
+                network.remove_edge(edge, next_edge)
+
     routes = nx.shortest_simple_paths(network, origin, dest)
     return len(list(islice(routes, k)))
 

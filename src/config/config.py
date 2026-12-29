@@ -236,6 +236,18 @@ class Config:
     od_reference_agents: int = 0
 
     #####################
+    # Demand read from files (e.g. the networks of the URB repository)
+    #####################
+    # When agents_file is set, the agents are read from it instead of being generated
+    # with randomTrips. n_agents is ignored: main.py replaces it with the number of
+    # agents in the file.
+    #   agents_file — CSV with one row per agent (start_time, origin, destination),
+    #                 where origin and destination are positions in the lists of od_file
+    #   od_file     — JSON with two lists of edge IDs: "origins" and "destinations"
+    agents_file: str = ""
+    od_file: str = ""
+
+    #####################
     # Custom demand (toy networks / manual OD control)
     #####################
     # When non-empty, replaces randomTrips-based OD generation (generate_agents)
@@ -281,6 +293,9 @@ class Config:
             self.network_normal = str(BASE_DIR / self.network_normal)
         if self.network_degraded:
             self.network_degraded = str(BASE_DIR / self.network_degraded)
+        if self.agents_file:
+            self.agents_file = str(BASE_DIR / self.agents_file)
+            self.od_file = str(BASE_DIR / self.od_file)
 
         # Compute end_time
         self.end_time = self.warm_up_time + self.simulation_time

@@ -10,7 +10,7 @@
       "program": "${workspaceFolder}/src/main.py",
       "console": "integratedTerminal",
       "justMyCode": true,
-      "args": ["/home/miguel/6.Projects/Thesis/experiments/developer_modes/production.yaml"]
+      "args": ["/home/miguel/6.Projects/Thesis/experiments/developer_modes/luxembourg.yaml"]
     },
       {
       "name": "Debug plot_min_distance.py",

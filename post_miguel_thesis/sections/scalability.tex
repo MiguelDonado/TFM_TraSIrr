@@ -1,0 +1,82 @@
+\section{Scalability: data processing in R}
+\label{sec:scalability}
+
+When a study has many experiments, loading all their results into memory before processing them does not
+scale. To avoid it, the data is filtered and aggregated directly from the parquet files, and
+only the (small) result is loaded into R. We considered two frameworks, Arrow and DuckDB, and
+\textbf{we will use Arrow}.
+
+\subsection{Frameworks}
+\label{sec:scalability-frameworks}
+
+Both can be used from R with the usual \texttt{dplyr} functions, and both read only the columns
+and rows that are needed.
+
+\begin{itemize}
+  \item \textbf{Arrow:} a library to read, write and process data stored in columns, such as parquet files.
+    Several files can be opened as a single dataset, without loading them. If the files are
+    partitioned, i.e.\ split into folders by the value of a variable (e.g.\ one folder per seed), it
+    skips the folders that are not needed.
+  \item \textbf{DuckDB:} an analytical SQL database that runs inside the R session, without a
+    server. It can run SQL queries directly on parquet files. It is more complete than Arrow for complex
+    queries, such as large joins and window functions.
+\end{itemize}
+
+\paragraph{Window functions.} They are SQL functions that allow each row to access the values of other
+rows, without collapsing them into a single row.
+
+\subsection{How they work under the hood}
+\label{sec:scalability-under-the-hood}
+
+All the data that a query needs is loaded into memory, but \textbf{not all at once}. Both frameworks process
+it by chunks: they read a chunk, update a \textbf{running summary}, and discard the chunk before
+reading more.
+
+\paragraph{Example (mean travel time)} \
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llrr}
+    \toprule
+    & & \multicolumn{2}{c}{Running summary} \\
+    \cmidrule(l){3-4}
+    Step & Data in memory & Sum & Count \\
+    \midrule
+    Read chunk 1 & Chunk 1 & 5\,000 & 100 \\
+    Discard chunk 1, read chunk 2 & Chunk 2 & 11\,000 & 200 \\
+    Discard chunk 2, read chunk 3 & Chunk 3 & 16\,500 & 300 \\
+    Discard chunk 3 & None & 16\,500 & 300 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Running summary used to compute the mean travel time. The numbers are illustrative.}
+  \label{tab:scalability-running-summary}
+\end{table}
+
+At the end, the mean is $16\,500 / 300 = 55$. The result is exact, not an approximation, and the
+memory needed does not grow with the number of rows.
+
+\paragraph{Operations that do not work well with running summaries.} Some operations cannot be reduced to
+a small summary, because they need many rows at the same time: sorting all the data, exact
+medians, window functions and large joins. For these cases \textbf{DuckDB is better, because it can write
+temporary files to disk} when the data does not fit in memory.
+
+\paragraph{Example: sorting.} To sort 100~GB of data with 16~GB of memory:
+\begin{enumerate}
+  \item \textbf{Sort by parts:} read a part of the data that fits in memory, sort it, and write it to a
+    temporary file. Repeat it until all the data is in sorted files.
+  \item \textbf{Merge the files:} the smallest value of each file is at its beginning. Therefore, it is
+    enough to compare the first value of each file, take the smallest one, and move forward in that file.
+    Repeat it until all the files are empty.
+\end{enumerate}
+In the second step, only a small piece of each file is in memory, but the final result is completely sorted.
+
+\subsection{Why Arrow}
+\label{sec:scalability-arrow}
+
+\begin{itemize}
+  \item \textbf{It is enough for our analysis:} most of the operations are simple (filter, select, group and
+    summarize).
+  \item \textbf{It is already used in the project}, so no new dependency is needed.
+  \item \textbf{It does not exclude DuckDB:} if a query is too complex for Arrow, the function
+    \texttt{to\_duckdb()} passes the dataset to DuckDB, without loading it into memory first.
+\end{itemize}

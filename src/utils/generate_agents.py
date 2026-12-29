@@ -1,7 +1,12 @@
 """
 Generates the agent list (OD pairs + departure times) from a network.
 
-Three entry points are provided depending on the use case:
+Four entry points are provided depending on the use case:
+
+demand_from_file() → (agents, unique_ods)
+    Reads the agents (OD pair and departure time) from config.agents_file
+    instead of generating them. The number of agents is the one in the file,
+    and the demand is the same for every seed.
 
 demand_from_count(n_agents) → (agents, unique_ods)
     Generates the agent list for a fixed, pre-determined agent count.
@@ -58,6 +63,8 @@ which likewise skips the route search when this config field is set.
 
 """
 
+import csv
+import json
 import os
 import shutil
 import subprocess
@@ -77,6 +84,52 @@ def demand_from_count(n_agents):
     demand_warmup = int(n_agents * config.warm_up_time / config.end_time)
     demand_post_warmup = n_agents - demand_warmup
     agents, unique_ods = generate_agents(demand_warmup, demand_post_warmup)
+    return agents, unique_ods
+
+
+def demand_from_file():
+    """
+    Read the agents from config.agents_file, instead of generating them.
+
+    Output: agents and unique_ods, same format as generate_agents
+    Logic:
+        1. Read the agents (config.agents_file) and the edges (config.od_file).
+        2. Sort the agents by departure time, so agent_1 is the first to depart.
+        3. Translate the origin and destination of each agent into edges.
+        4. Get the unique OD pairs, needed to compute the routes.
+    """
+    # Disruption: start with the normal network (same as in generate_agents)
+    if config.degradation_start_episode > 0:
+        shutil.copy(config.network_normal, config.network)
+
+    # 1. Read the files
+    with open(config.agents_file, newline="") as f:
+        agents_csv = list(csv.DictReader(f))
+    with open(config.od_file) as f:
+        edges = json.load(f)
+
+    # 2. Sort by departure time (seconds from the start of the simulation)
+    agents_csv.sort(key=lambda agent: int(agent["start_time"]))
+
+    # 3. Build the agents
+    agents = []
+    for i, agent in enumerate(agents_csv):
+        departure_time = int(agent["start_time"])
+        agents.append(
+            {
+                "id": f"agent_{i+1}",
+                "origin": edges["origins"][int(agent["origin"])],
+                "destination": edges["destinations"][int(agent["destination"])],
+                "departure_time": departure_time,
+                "post_warm_up": departure_time >= config.warm_up_time,
+            }
+        )
+
+    # 4. Unique OD pairs. dict.fromkeys removes the duplicates and keeps the order
+    # (a set would also remove them, but it does not keep the order)
+    unique_ods = list(
+        dict.fromkeys((agent["origin"], agent["destination"]) for agent in agents)
+    )
     return agents, unique_ods
 
 

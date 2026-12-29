@@ -31,7 +31,7 @@ from config.paths import ensure_dirs
 from experiment import run_final_simulation
 from mlflow_tracking.simulation import log_simulation_mlflow
 from mlflow_tracking.utils import set_up_mlflow
-from utils.generate_agents import demand_from_count
+from utils.generate_agents import demand_from_count, demand_from_file
 from utils.run_training import orchestrate_training
 
 
@@ -46,7 +46,12 @@ def main():
         # 0. GENERATE AGENTS
         # -----------------------------
         # agents: Contains all agents (warm-up and post-warm-up)
-        agents, unique_ods = demand_from_count(config.n_agents)
+        if config.agents_file:
+            agents, unique_ods = demand_from_file()
+            # So that MLflow logs the real number of agents
+            config.n_agents = len(agents)
+        else:
+            agents, unique_ods = demand_from_count(config.n_agents)
 
         # -----------------------------
         # 1. TRAINING (routes, simulator, population, day loop,
