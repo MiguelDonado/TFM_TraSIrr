@@ -81,7 +81,13 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("memory_level")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "memory_level",
+  files = c("bm_rgap", "flow_paths"),
+  lazy  = "flow_paths"
+)
 ```
 
 ```{r}
@@ -138,28 +144,59 @@ pct_converged_seeds |>
 ```
 
 ```{r}
+#| label: final_flow_paths
+
+# Number of final episodes of each run used to measure the stability
+n_final_episodes <- 20
+
+# Path flows of the final episodes of each run: the only rows of flow_paths that
+# are needed to measure the stability, so only these are loaded into memory.
+#
+# arrow doesn't support max() inside filter(), so it is done in two steps:
+#   1. last_episodes:    last episode of each run
+#   2. final_flow_paths: join it to flow_paths, and keep the final episodes
+last_episodes <- data$flow_paths |>
+  group_by(run_id) |>
+  summarise(last_episode = max(episode))
+
+final_flow_paths <- data$flow_paths |>
+  # Select before the join, so that the join needs less memory
+  select(run_id, origin, destination, path, episode, count) |>
+  inner_join(last_episodes, by = "run_id") |>
+  filter(episode > last_episode - n_final_episodes) |>
+  select(-last_episode) |>
+  # Load only the filtered rows into memory
+  collect()
+```
+
+```{r}
 #| label: stability_runs
 
 # Route flow stability of each run: how much the route shares fluctuate over the
-# final 20 episodes, in percentage points (pp). See route_share_sd_runs().
+# final episodes (n_final_episodes), in percentage points (pp). See route_share_sd_runs().
 # E.g. 1.5: the share of a used route typically deviates 1.5 pp from its mean.
 #
 # Grouping:
-#   Input (flow_paths):               1 row per run_id x OD x time interval x path x episode
+#   Input (final_flow_paths):         1 row per run_id x OD x time interval x path x episode
 #   -> route_share_sd_runs()          1 row per run_id (metric that summarizes the stability of the run)
 stability_runs <- data$flow_paths |>
-  # To keep the main parameters of each run (seed, memory_level, n_agents) so that 
+  # To keep the main parameters of each run (seed, memory_level, n_agents) so that
   # we can later compute spearman correlation and permutation test
   distinct(run_id, seed, memory_level, n_agents) |>
+  # Load only 1 row per run into memory
+  collect() |>
   left_join(
-    route_share_sd_runs(data$flow_paths, n_episodes = 20, min_share = 0.01),
+    route_share_sd_runs(final_flow_paths, n_episodes = n_final_episodes, min_share = 0.01),
     by = "run_id"
   ) |>
   mutate(
     congestion_regime = make_congestion_regime(n_agents),
     memory_level      = as.numeric(memory_level),
     route_share_sd    = 100 * route_share_sd
-  )
+  ) |>
+  # arrow returns the rows in any order: sort them, so that the permutation test
+  # always gives the same p-value
+  arrange(congestion_regime, seed, memory_level)
 
 stability_runs
 ```

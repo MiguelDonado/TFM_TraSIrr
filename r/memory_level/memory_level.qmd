@@ -89,7 +89,13 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("memory_level")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "memory_level",
+  files = c("bm_rgap", "demand_odt", "od_routes", "flow_paths"),
+  lazy  = "flow_paths"
+)
 ```
 
 ```{r}
