@@ -468,30 +468,8 @@ representative_OD <- data$demand_odt |> filter(
 # we need to do the following:
 
 # 1. Compute the flow on each route of the representative OD per episode
-# Efficiently dealing with large dataframes
-
-# 1. Partition parquet file
-pq_path_flow_paths <- here("r/nonlinear_response/data/flow_paths_partitioned")
-
-if (dir.exists(pq_path_flow_paths)) {
-  unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)
-}
-
-dir.create(pq_path_flow_paths, recursive = TRUE)
-
-data$flow_paths |> 
-  group_by(path) |> 
-  write_dataset(path = pq_path_flow_paths, format = "parquet")
-
-# 2. List partitioned parquet files
-tibble(
-  files = list.files(pq_path_flow_paths, recursive = TRUE),
-  size_MB = file.size(file.path(pq_path_flow_paths, files)) / 1024^2
-)
-
-# 3. Use dplyr with arrow
-flow_paths_pq <- open_dataset(pq_path_flow_paths)
-query <- flow_paths_pq |> 
+# (flow_paths is lazy: only the small result enters memory, with collect())
+query <- data$flow_paths |>
   mutate(
     stimulus_tau = as.numeric(stimulus_tau),
     memory_level = as.numeric(memory_level)
@@ -837,11 +815,8 @@ representative_OD <- data$demand_odt |> filter(
 # we need to do the following:
 
 # 1. Compute the flow on each route of the representative OD per episode
-# Efficiently dealing with large dataframes
-
-# 3. Use dplyr with arrow
-flow_paths_pq <- open_dataset(pq_path_flow_paths)
-query <- flow_paths_pq |> 
+# (flow_paths is lazy: only the small result enters memory, with collect())
+query <- data$flow_paths |>
   mutate(
     stimulus_tau = as.numeric(stimulus_tau),
     memory_level = as.numeric(memory_level)
