@@ -21,10 +21,11 @@ that contains a data.yaml spec. The spec says which MLflow runs to read,
 which params to attach and which artifacts to pull. The combined files are
 written to r/<analysis>/data/.
 
-Each artifact is downloaded from every matching run and concatenated into a
-single DataFrame. params controls which MLflow params (e.g. seed, n_agents)
-are added as columns, so each row in the combined DataFrame can be identified
-by the run (combination) it came from. run_id is always added automatically.
+Each artifact is downloaded from every matching run and written to a single
+parquet file, one run at a time, so the runs are never all in memory together.
+params controls which MLflow params (e.g. seed, n_agents) are added as columns,
+so each row in the combined file can be identified by the run (combination) it
+came from. run_id is always added automatically.
 
 ----- data.yaml -----
   source: learning_rate          # study tag of the runs to read
@@ -33,7 +34,7 @@ by the run (combination) it came from. run_id is always added automatically.
     bm_rgap: DUE/BM/R-gap/rgap.parquet
     bm_results:                  # long form, for per-artifact options
       path: agent_state/BM/results.parquet
-      last_episode_only: true    # keep only each run's last episode before concatenating
+      last_episode_only: true    # keep only each run's last episode
 
   For an analysis built on exactly one run (e.g. spatial_comparison_qualitative):
   single_run: true               # artifacts copied as-is; keys are local filenames (with extension)
@@ -79,7 +80,7 @@ from mlflow import MlflowClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from config.paths import BASE_DIR
-from mlflow_tracking.load_mlflow_results import load_artifact_across_runs
+from mlflow_tracking.load_mlflow_results import write_artifact_across_runs
 from mlflow_tracking.utils import set_tracking_uri
 
 EXPERIMENT_NAMES = ["Thesis"]
@@ -134,19 +135,19 @@ def _build_filter(source: str) -> str:
 
 
 def _pull_multi_run(spec: dict, data_dir: Path) -> None:
-    """Download each artifact from every matching run, concatenate, save as parquet."""
+    """Write each artifact of all the matching runs to a single parquet, run by run."""
     filter_string = _build_filter(spec["source"])
     for name, artifact in spec["artifacts"].items():
         if isinstance(artifact, str):
             artifact = {"path": artifact}
-        df = load_artifact_across_runs(
+        write_artifact_across_runs(
             artifact_path=artifact["path"],
             filter_string=filter_string,
             experiment_names=EXPERIMENT_NAMES,
             params_to_attach=spec.get("params", []),
+            output_path=data_dir / f"{name}.parquet",
             last_episode_only=artifact.get("last_episode_only", False),
         )
-        df.to_parquet(data_dir / f"{name}.parquet", index=False)
 
 
 def _pull_single_run(spec: dict, data_dir: Path) -> None:
