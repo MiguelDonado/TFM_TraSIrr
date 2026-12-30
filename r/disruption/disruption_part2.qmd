@@ -85,12 +85,18 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("disruption", files = c(
-  "flow_paths",
-  "bm_rgap",
-  "demand_odt",
-  "od_routes"
-))
+# flow_paths is the big table (flow of every path, in every episode of every run):
+# it is only opened with arrow (lazy), not loaded into memory
+data <- load_rq_data(
+  "disruption",
+  files = c(
+    "flow_paths",
+    "bm_rgap",
+    "demand_odt",
+    "od_routes"
+  ),
+  lazy = "flow_paths"
+)
 ```
 
 ```{r}

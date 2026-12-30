@@ -154,7 +154,10 @@ disrupted_flow <- edge_data |>
     flow_before = mean(flow[episode >= disruption_start - n_episodes_before &
                             episode <  disruption_start]),
     .by = run_id
-  )
+  ) |>
+  # arrow returns the rows in any order: sort them, so that the permutation tests
+  # always give the same p-value
+  arrange(congestion_regime, seed, memory_level, episode)
 ```
 
 ```{r}

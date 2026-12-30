@@ -85,13 +85,19 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("disruption", files = c(
-  "bm_rgap",
-  "dua_rgap",
-  "bm_edgedata",
-  "od_routes",
-  "demand_odt"
-))
+# bm_edgedata is the big table (1 row per run x episode x interval x edge): it is
+# only opened with arrow (lazy), not loaded into memory
+data <- load_rq_data(
+  "disruption",
+  files = c(
+    "bm_rgap",
+    "dua_rgap",
+    "bm_edgedata",
+    "od_routes",
+    "demand_odt"
+  ),
+  lazy = "bm_edgedata"
+)
 ```
 
 ```{r}
@@ -268,32 +274,10 @@ degraded_speeds <- get_lane_speeds(network_degraded_path)
 degraded_edges <- names(degraded_speeds)[degraded_speeds != normal_speeds[names(degraded_speeds)]]
 degraded_edges <- degraded_edges[c(3,4)]
 
-# Efficiently dealing with large dataframes
-
-# 1. Partition parquet file
-pq_path_edgedata <- here("r/disruption/data/edgedata_partitioned")
-
-# Make sure folder is empty before writing, so we have a clean slate,
-# and dont gets mixed with previous stuff
-if (dir.exists(pq_path_edgedata)) {
-  unlink(pq_path_edgedata, recursive = TRUE, force = TRUE)
-}
-
-dir.create(pq_path_edgedata, recursive = TRUE)
-
-data$bm_edgedata |> 
-  group_by(seed) |> 
-  write_dataset(path = pq_path_edgedata, format = "parquet")
-
-# 2. List partitioned parquet files
-tibble(
-  files = list.files(pq_path_edgedata, recursive = TRUE),
-  size_MB = file.size(file.path(pq_path_edgedata, files)) / 1024^2
-)
-
-# 3. Use dplyr with arrow
-edgedata_pq <- open_dataset(pq_path_edgedata)
-query <- edgedata_pq |> 
+# Flow on the degraded edges, per episode.
+# bm_edgedata is lazy: arrow filters and sums it without loading the whole table,
+# and collect() only brings the small result into memory
+query <- data$bm_edgedata |>
   # Filter only by degraded edges
   filter(
     edge %in% degraded_edges,
