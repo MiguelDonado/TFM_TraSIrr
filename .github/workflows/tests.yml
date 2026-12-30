@@ -2,6 +2,9 @@
 # Jobs:
 #   golden-test: the Bush-Mosteller agent still behaves exactly the same
 #   small-simulation: a small simulation still gives the same results
+#   small-duarouter-simulation: same, but with the routes of the thesis (duarouter)
+#   no-convergence-simulation: a simulation that doesn't converge still works
+# The tests run in parallel, each job in its own machine
 name: Tests
 
 # Run on every pull request to main
@@ -34,6 +37,7 @@ jobs:
               - '!**/*.md'
               - '!experiments/*/design*.yaml'
               - '!post_miguel_thesis/**'
+              - '!r/**'
 
   golden-test:
     # Wait for the changes job, and skip this job if no code changed
@@ -91,12 +95,31 @@ jobs:
       # 5. Check the travel times of the edges with an example calculated by hand
       - run: python tests/unit/test_tdsp.py
 
-      # 6. Run a simulation that doesn't converge
-      # It must go first: with the files of another simulation in data/, the crash would be hidden
-      - run: python tests/simulation/check_simulation.py no_convergence
-
-      # 7. Run the simulation and check the results
+      # 6. Run the simulation and check the results
       - run: python tests/simulation/check_simulation.py small
 
-      # 8. Same, but with the routes of the thesis (duarouter instead of JanuX)
+  # Same, but with the routes of the thesis (duarouter instead of JanuX)
+  small-duarouter-simulation:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container: migueldonado/thesis-app:latest
+    steps:
+      # The first 3 steps are explained in small-simulation
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pip install -r requirements.txt
       - run: python tests/simulation/check_simulation.py small_duarouter
+
+  # A simulation that doesn't converge
+  no-convergence-simulation:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container: migueldonado/thesis-app:latest
+    steps:
+      # The first 3 steps are explained in small-simulation
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pip install -r requirements.txt
+      - run: python tests/simulation/check_simulation.py no_convergence
