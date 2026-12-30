@@ -51,6 +51,7 @@ Linares Herreros, María Paz, and Jaime Barceló Bugeda.
 """
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 from lxml import etree
@@ -247,12 +248,35 @@ def compute_time_dependent_shortest_paths(
 ):
     """
     This function computes the time dependent shortest path for all od and for all t
+
+    It runs one duarouter process per episode, and up to config.n_threads of them at
+    the same time. The episodes are independent:
+        Input:  Weights_episode_X.xml (one per episode) and the trips file (OD pairs
+                and intervals, the same for all the episodes)
+        Output: shortest_path_episode_X.xml (one per episode)
+    The output files are used by the next step, compute_cost_min_paths_odt_k(), which
+    joins the shortest path costs of all the episodes in a single table.
     """
     episodes = len([f for f in weights_dir.iterdir() if f.is_file()])
-    for episode in range(1, episodes + 1):
-        routes_file = shortest_path_dir / f"shortest_path_episode_{episode}.xml"
-        weights_file = weights_dir / f"Weights_episode_{episode}.xml"
-        run_duarouter(routes_file, weights_file)
+
+    # Each thread launches a duarouter process and waits for it. When it finishes, the
+    # thread takes the next episode of the queue.
+    # The "with" block doesn't end until all the episodes are done
+    # Creates a team of 7 workers
+    with ThreadPoolExecutor(max_workers=config.n_threads) as executor:
+        # Loop 1: it finishes almost at once. submit() only adds the episode to the
+        # queue (a free thread takes it immediately)
+        futures = []
+        for episode in range(1, episodes + 1):
+            routes_file = shortest_path_dir / f"shortest_path_episode_{episode}.xml"
+            weights_file = weights_dir / f"Weights_episode_{episode}.xml"
+            futures.append(executor.submit(run_duarouter, routes_file, weights_file))
+
+        # Loop 2: to detect errors. result() waits until the duarouter of that episode
+        # is finished, and raises the error if it failed. Only then it moves on to the
+        # next episode. Without result(), the errors would be ignored
+        for future in futures:
+            future.result()
 
 
 def run_duarouter(routes_file, weights_file):
