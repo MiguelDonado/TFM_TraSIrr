@@ -118,3 +118,82 @@ number of runs.
   \item Free it from memory, and repeat with the next run.
 \end{enumerate}
 The file is closed after the last run. In this way, \textbf{only the data of one run is in memory at a time}.
+
+\section{Scalability: speeding up a simulation}
+\label{sec:speeding-up}
+
+The goal is to make a single simulation run faster, especially on large networks.
+Table~\ref{tab:speeding-up-parts} shows the parts of a simulation, and how the time of each one grows.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{ll}
+    \toprule
+    Part & Grows with \\
+    \midrule
+    Generate the routes & OD pairs $\times$ routes per OD pair \\
+    Run the episodes (SUMO and learning) & Episodes $\times$ agents \\
+    Time-dependent shortest paths (TDSP) & Episodes $\times$ OD pairs $\times$ time intervals \\
+    R-gap & Episodes $\times$ agents \\
+    duaIterate (benchmark) & duaIterate iterations $\times$ agents \\
+    \bottomrule
+  \end{tabular}
+  \caption{Parts of a simulation and how the time of each one grows (approximately). All of them also
+  depend on the size of the network.}
+  \label{tab:speeding-up-parts}
+\end{table}
+
+The improvements made are described below.
+
+\subsection{Time-dependent shortest paths in parallel}
+\label{sec:speeding-up-tdsp}
+
+The shortest path has to be computed for each episode, OD pair and time interval, so the cost grows with
+the three of them. We call \texttt{duarouter} once per episode:
+
+\begin{itemize}
+  \item \textbf{Input:} two files, and both contain the information of \textbf{all the time intervals}:
+    \begin{itemize}
+      \item Weights file (one per episode): the time-dependent link costs.
+      \item Trips file (the same for all the episodes): one trip per OD pair and time interval.
+    \end{itemize}
+  \item \textbf{Output:} a file with the shortest paths of that episode,
+    \texttt{shortest\_path\_episode\_X.xml}.
+\end{itemize}
+
+Therefore, a single \texttt{duarouter} process computes the shortest paths of all the OD pairs in all the
+time intervals of one episode.
+
+\paragraph{Before.} The time-dependent shortest paths were computed one episode at a time.
+
+\paragraph{Now.} The time-dependent shortest paths of several episodes are computed \textbf{in parallel}. This
+is possible because each episode only needs its own weights file.
+
+\paragraph{Next step.} The function \texttt{compute\_cost\_min\_paths\_odt\_k()} joins the output files of all
+the episodes in a single table that contains the costs $c^{k}_{od\,y_{odt}\,t}$, i.e.\ the cost of the
+shortest path $y_{odt}$ of OD pair $(o,d)$ in time interval $t$ and episode $k$.
+
+\subsection{How it works under the hood}
+\label{sec:speeding-up-under-the-hood}
+
+\begin{itemize}
+  \item \textbf{Process:} a running program. The operating system gives it the resources it is allowed to use,
+    such as its own memory.
+  \item \textbf{Thread:} a line of execution inside a process. All the threads of a process share its memory.
+\end{itemize}
+
+The simulation is a Python process. To compute the time-dependent shortest paths, it creates several threads
+(\texttt{n\_threads} in the YAML file). The computation of each episode is added to a queue, and each thread
+repeats these steps until the queue is empty:
+\begin{enumerate}
+  \item Take the next episode of the queue.
+  \item Launch a \texttt{duarouter} process to compute the time-dependent shortest paths for that episode.
+  \item Wait until it finishes.
+\end{enumerate}
+
+Therefore, the threads are almost always waiting, and \textbf{the \texttt{duarouter} processes do the work},
+on different cores. Each of them has its own memory, and communicates with Python only through files.
+
+\paragraph{Several simulations at the same time.} If 3 simulations in parallel compute the shortest paths
+at the same time with 7 threads each, there are 21 \texttt{duarouter} processes. On a computer with 16 cores,
+the operating system shares the cores between them, so each process is slower, but the results are the same.
