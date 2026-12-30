@@ -91,7 +91,6 @@ data <- load_rq_data(
   "disruption",
   files = c(
     "bm_rgap",
-    "dua_rgap",
     "bm_edgedata",
     "od_routes",
     "demand_odt"

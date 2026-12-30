@@ -5,7 +5,6 @@ params: [seed, n_agents, network_degraded, degradation_start_episode, degradatio
 artifacts:
   bm_rgap:     DUE/BM/R-gap/rgap.parquet
   agents_od:   environment/agents_od.parquet
-  dua_rgap:    DUE/duaIterate/R-gap/rgap.parquet
   bm_edgedata: processed/edgedata.parquet
   od_routes:   environment/od_routes.parquet
   demand_odt:  DUE/generic/demand_odt.parquet

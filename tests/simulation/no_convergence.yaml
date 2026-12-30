@@ -1,5 +1,5 @@
 # Fixed config of small_simulation.py (copy of experiments/base_dev.yaml with
-# seed 5 and duaIterate_max_iterations 1 and agents = 200).
+# seed 5, without duaIterate and agents = 200).
 # Date: 03/12/2026
 # If you change it, the EXPECTED values of the test must be updated.
 
@@ -50,8 +50,7 @@ randomtrips:
 
 due_convergence:
   threshold_density: 40
-  duaIterate_max_iterations: 1
-  duaIterate_step_length: 0.1
+  run_duaIterate: false
 
 mode_and_flags:
   last_episode_gui_alg: false

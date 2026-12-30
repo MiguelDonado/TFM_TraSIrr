@@ -6,7 +6,6 @@ artifacts:
   agents_od:        environment/agents_od.parquet
   bm_results:       agent_state/BM/results.parquet
   bm_rgap:          DUE/BM/R-gap/rgap.parquet
-  dua_rgap:         DUE/duaIterate/R-gap/rgap.parquet
   bm_policy_change: agent_state/BM/convergence_metric.parquet
   demand_odt:       DUE/generic/demand_odt.parquet
   od_routes:        environment/od_routes.parquet

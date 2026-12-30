@@ -88,7 +88,7 @@ file.remove(paths[file.exists(paths)])
 # lazy:  big tables, opened with arrow without loading them into memory
 data <- load_rq_data(
   "heterogeneous_memory",
-  files = c("bm_rgap", "dua_rgap", "od_routes", "demand_odt", "bm_results", "flow_paths"),
+  files = c("bm_rgap", "od_routes", "demand_odt", "bm_results", "flow_paths"),
   lazy  = c("bm_results", "flow_paths")
 )
 ```
@@ -131,7 +131,7 @@ if (!diff){
 ```{r}
 #| label: data_plot1
 
-memory_mean <- unique(data$dua_rgap$memory_mean)
+memory_mean <- unique(data$bm_rgap$memory_mean)
 
 representative_memory_levels <- c("True","False")
 representative_memory_levels_labels <- c(glue("Heteregeneous (Mean = {memory_mean})"), glue("Homogeneous (Mean = {memory_mean})"))

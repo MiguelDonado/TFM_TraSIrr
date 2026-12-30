@@ -4,7 +4,6 @@ source: heterogeneous_memory
 params: [seed, n_agents, warm_up, memory_mean, heterogeneous_memory]
 artifacts:
   bm_rgap:    DUE/BM/R-gap/rgap.parquet
-  dua_rgap:   DUE/duaIterate/R-gap/rgap.parquet
   demand_odt: DUE/generic/demand_odt.parquet
   od_routes:  environment/od_routes.parquet
   flow_paths: DUE/BM/flows_paths_odtp_k.parquet
