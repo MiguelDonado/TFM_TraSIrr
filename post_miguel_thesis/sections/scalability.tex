@@ -80,3 +80,23 @@ In the second step, only a small piece of each file is in memory, but the final 
   \item \textbf{It does not exclude DuckDB:} if a query is too complex for Arrow, the function
     \texttt{to\_duckdb()} passes the dataset to DuckDB, without loading it into memory first.
 \end{itemize}
+
+\subsection{How we use Arrow}
+\label{sec:scalability-guidelines}
+
+With Arrow, the data is not loaded into R until the function \texttt{collect()} is called. We follow
+these rules:
+
+\begin{itemize}
+  \item \textbf{Filter and select before calling \texttt{collect()}.} Only the needed rows and columns are
+    loaded, and the rest of the operations are done in R. There is one exception: if the filtered data is
+    still too big, it is also summarized with Arrow, and only the summary is loaded.
+  \item \textbf{Filter and select before the joins.} The tables to join are then smaller, so the join is
+    faster and needs less memory.
+  \item \textbf{Write partitioned files only when they are worth it.} To write them, all the data has to be
+    read and written again. This only pays off if both conditions are met:
+    \begin{enumerate}
+      \item More than one query is run on the partitioned data.
+      \item The queries filter by the partition column. Otherwise, no folder can be skipped.
+    \end{enumerate}
+\end{itemize}
