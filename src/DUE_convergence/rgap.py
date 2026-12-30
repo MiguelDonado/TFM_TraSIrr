@@ -256,15 +256,15 @@ def generate_time_intervals_table():
 def generate_trips_odt_file():
     """
     Called once per program execution.
-    Writes to an xml file, the grid of combinations od and t.
+    Writes to an xml file, one trip per combination of od and t with demand.
     It will be passed as input to duarouter. So that time dependence shortest paths can be computed
+
+    The combinations without demand are not needed: no vehicle uses them, so they do not
+    count in the R-gap. On large networks they are most of the combinations
     """
-    time_intervals_table = pd.read_parquet(TIMES_INTERVAL)
-    agents_ods = pd.read_parquet(AGENTS_OD)
-    unique_ods = (
-        agents_ods[["origin", "destination"]].drop_duplicates().reset_index(drop=True)
-    )
-    unique_ods = list(unique_ods.itertuples(index=False, name=None))
+    demand_odt = pd.read_parquet(DEMAND_ODT)
+    # duarouter needs the trips sorted by departure time
+    demand_odt = demand_odt.sort_values(["time_interval", "origin", "destination"])
 
     with open(TRIPS_TDSP, "w") as f:
 
@@ -272,22 +272,20 @@ def generate_trips_odt_file():
 
         i = 0
 
-        for _, interval_row in time_intervals_table.iterrows():
+        for row in demand_odt.itertuples():
 
-            if interval_row["start_time"] < config.warm_up_time:
+            start_time = row.time_interval * config.time_interval
+
+            if start_time < config.warm_up_time:
                 continue
 
-            depart = interval_row["start_time"] + 1
+            f.write(
+                f'\t<trip id="t{i}" '
+                f'from="{row.origin}" '
+                f'to="{row.destination}" '
+                f'depart="{start_time + 1}"/>\n'
+            )
 
-            for origin, destination in unique_ods:
-
-                f.write(
-                    f'\t<trip id="t{i}" '
-                    f'from="{origin}" '
-                    f'to="{destination}" '
-                    f'depart="{depart}"/>\n'
-                )
-
-                i += 1
+            i += 1
 
         f.write("</routes>\n")

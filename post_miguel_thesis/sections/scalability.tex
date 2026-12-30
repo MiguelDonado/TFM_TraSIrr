@@ -173,7 +173,7 @@ is possible because each episode only needs its own weights file.
 the episodes in a single table that contains the costs $c^{k}_{od\,y_{odt}\,t}$, i.e.\ the cost of the
 shortest path $y_{odt}$ of OD pair $(o,d)$ in time interval $t$ and episode $k$.
 
-\subsection{How it works under the hood}
+\subsubsection{How it works under the hood}
 \label{sec:speeding-up-under-the-hood}
 
 \begin{itemize}
@@ -197,3 +197,29 @@ on different cores. Each of them has its own memory, and communicates with Pytho
 \paragraph{Several simulations at the same time.} If 3 simulations in parallel compute the shortest paths
 at the same time with 7 threads each, there are 21 \texttt{duarouter} processes. On a computer with 16 cores,
 the operating system shares the cores between them, so each process is slower, but the results are the same.
+
+\subsection{Time-dependent shortest paths only where there is demand}
+\label{sec:speeding-up-only-demand}
+
+The time-dependent shortest paths are computed only for the combinations of OD pair and time interval
+$(o,d,t)$ \textbf{with demand}. Previously, they were computed for all the combinations.
+
+\paragraph{Why the rest are not needed.} To compute the R-gap, the flows $f^{k}_{odpt}$, the path costs
+$c^{k}_{odpt}$, the shortest path costs $c^{k}_{od\,y_{odt}\,t}$ and the demand $d_{odt}$ are joined in a
+single table. They are inner joins, so only the combinations with demand $d_{odt}$ remain. Computing the shortest paths of the rest was a waste of resources.
+
+\paragraph{Savings.}
+\begin{itemize}
+  \item Fewer time-dependent shortest path computations in every episode.
+  \item Smaller files to write and read.
+\end{itemize}
+This is particularly relevant in large networks, where most of the combinations $(o,d,t)$ have no demand. For
+example, in the Luxembourg network only 3.5\% of them have demand. Therefore, the number of time-dependent shortest paths
+computed per episode decreases from 52\,890 (645 OD pairs $\times$ 82 time intervals) to 1\,832.
+
+\subsection{duaIterate is optional}
+\label{sec:speeding-up-duaiterate}
+
+duaIterate is only a benchmark. Therefore, it is skipped in the studies that do not use it
+(\texttt{run\_duaIterate: false} in the YAML file). Previously, it was limited to 1 iteration in those studies,
+because we were not sure whether skipping it could break another part of the simulation.
