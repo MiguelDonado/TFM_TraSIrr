@@ -10,9 +10,10 @@ Parameters  — full config (seed, n_agents, learning_rate, memory_level,
               network name, git commit hash, ...)
 Metrics     — alg_rgap_pct (time series), mean_tt (time series),
               mean_pol_change (time series), ep_to_conv (scalar),
-              duaIterate_final_rgap_pct (scalar),
+              duaIterate_final_rgap_pct (scalar, only if config.run_duaIterate),
               ods_with_fewer_routes (scalar)
 Artifacts   — full config JSON, agent_state/, processed/, DUE/ directories
+              (DUE/duaIterate only if config.run_duaIterate)
 """
 
 import json
@@ -28,10 +29,12 @@ import pandas as pd
 from config.config import config
 from config.paths import (
     ACTIONS,
+    BM_DUE_DIR,
     BM_DUE_PATHS,
     BM_STATE_PATHS,
     DUAITERATE_DUE_PATHS,
-    DUE_DATA_DIR,
+    DUE_DATA_generic,
+    DUE_DUAITERATE,
     ENVIRONMENT_DIR,
     OD_ROUTES,
     PROCESSED_DATA_DIR,
@@ -115,7 +118,9 @@ def _log_mlflow_metrics():
         _log_bm_metrics()
 
     # 2. Log duaIterate metrics
-    _log_duaIterate_metrics()
+    # If duaIterate was skipped, its files in data/ are from a previous run
+    if config.run_duaIterate:
+        _log_duaIterate_metrics()
 
 
 def _log_ods_with_fewer_routes():
@@ -201,17 +206,28 @@ def _log_duaIterate_rgap_metric():
 
 
 def _log_mlflow_artifacts():
+    # artifact_path: folder of the MLflow run where the file (or folder) is saved.
+    # MLflow only keeps the name of what we upload, not where it was in our computer.
+    # E.g. data/DUE/generic is saved as:
+    #   without artifact_path:       generic/
+    #   with artifact_path = "DUE":  DUE/generic/
+
     # Agnostic
     mlflow.log_artifact(ACTIONS, artifact_path = "experiences")
     mlflow.log_artifact(REWARDS, artifact_path = "experiences")
     mlflow.log_artifact(PROCESSED_DATA_DIR)
-    mlflow.log_artifact(DUE_DATA_DIR)
+    mlflow.log_artifact(DUE_DATA_generic, artifact_path = "DUE")
     mlflow.log_artifact(ENVIRONMENT_DIR)
 
     # Algorithm-specific
     # Bush-Mosteller
     if config.algorithm == "BM":
         mlflow.log_artifact(BM_STATE_PATHS.root, artifact_path = "agent_state")
+        mlflow.log_artifact(BM_DUE_DIR, artifact_path = "DUE")
+
+    # Only if its true
+    if config.run_duaIterate:
+        mlflow.log_artifact(DUE_DUAITERATE, artifact_path = "DUE")
 
 def _log_metric_over_time(df, metric_name, col_metric, col_step):
     """

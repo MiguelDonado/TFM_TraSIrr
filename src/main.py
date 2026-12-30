@@ -57,8 +57,13 @@ def main():
         # 1. TRAINING (routes, simulator, population, day loop,
         #    save output, DUE convergence)
         # -----------------------------
+        # due:        compute the R-gap of our algorithm
+        # duaIterate: also run duaIterate and compute its R-gap.
         orchestrate_training(
-            agents=agents, unique_ods=unique_ods, due=True, duaIterate=True
+            agents=agents,
+            unique_ods=unique_ods,
+            due=True,
+            duaIterate=config.run_duaIterate,
         )
 
         # -----------------------------

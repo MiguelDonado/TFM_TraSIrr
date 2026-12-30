@@ -180,10 +180,6 @@ class Config:
     # of the link. If higher than threshold we assign fill forward. Otherwise free flow.
     threshold_density: int
 
-    # duaIterate
-    duaIterate_max_iterations: int
-    duaIterate_step_length: float
-
     #####################
     # 10. Flags
     #####################
@@ -191,6 +187,12 @@ class Config:
     last_episode_gui_duaIterate: bool
     config_name: str
     algorithm: str
+    # If False, duaIterate (the benchmark) is skipped, and nothing about it is logged to
+    # MLflow. BM and its R-gap do not need it
+    run_duaIterate: bool = True
+    # Only used if run_duaIterate is True
+    duaIterate_max_iterations: int = 10
+    duaIterate_step_length: float = 0.1
     study: str = ""
     promote: bool = False
     episodes_gui: set[int] = field(default_factory=lambda: {})
