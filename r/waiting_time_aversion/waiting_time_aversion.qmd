@@ -96,7 +96,16 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("waiting_time_aversion")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "waiting_time_aversion",
+  files = c(
+    "bm_rgap", "agents_od", "demand_odt", "od_routes",
+    "bm_results", "rewards", "actions", "trips_info", "flow_paths"
+  ),
+  lazy = c("bm_results", "rewards", "actions", "trips_info", "flow_paths")
+)
 ```
 
 ```{r}
@@ -130,8 +139,10 @@ rewards_df <- data$rewards |>
   filter(
     seed == random_seed,
     waiting_time_sensitivity == 0
-  ) |> 
-  select(-c(run_id, seed, warm_up, waiting_time_sensitivity))
+  ) |>
+  select(-c(run_id, seed, warm_up, waiting_time_sensitivity)) |>
+  # Load only the filtered rows into memory
+  collect()
 
 actions_df <- data$actions |> 
   mutate(
@@ -140,8 +151,10 @@ actions_df <- data$actions |>
   filter(
     waiting_time_sensitivity == 0,
     seed == random_seed
-  ) |> 
-  select(-c(run_id, seed, warm_up, waiting_time_sensitivity))
+  ) |>
+  select(-c(run_id, seed, warm_up, waiting_time_sensitivity)) |>
+  # Load only the filtered rows into memory
+  collect()
 
 agents_od_df <- data$agents_od |> 
   mutate(
@@ -162,7 +175,9 @@ trips_info_df <- data$trips_info |>
     seed == random_seed,
     waiting_time_sensitivity == 0
   ) |> 
-  select(c(episode, vehicle_id, waiting_time)) |> 
+  select(c(episode, vehicle_id, waiting_time)) |>
+  # Load only the filtered rows into memory
+  collect() |>
   rename(
     agent_id = vehicle_id
   ) |> 
@@ -250,13 +265,15 @@ agents_last_episode_info <- data$bm_results |>
     seed == random_seed,
     agent_id %in% agents_representative_od_df$agent_id
   ) |> 
-  select(-c(run_id, seed, warm_up, waiting_time_sensitivity)) |> 
-  group_by(agent_id) |> 
-  filter(
-    episode == max(episode)
-  ) |> 
   select(
     episode, agent_id, route_id, PT, WT
+  ) |>
+  # Load the filtered rows into memory before the next step, because arrow
+  # doesn't support max() inside filter()
+  collect() |>
+  group_by(agent_id) |>
+  filter(
+    episode == max(episode)
   )
 
 # The representative agent has been selected by inspecting at agents_last_episode_info and looking for an agent whose perceptions coincide with the typical perceptions, so that it is aligned with what we see in plot 3 qualitative. Is not any trick, is just that on plot 1 we show individual level, and plot 3 it shows aggregate level, and individual level and aggregate doesnt have to coincide, but to make plots easier to understand, if they can coincide it makes easier to tell the story
@@ -569,30 +586,8 @@ representative_OD <- data$demand_odt |> filter(
 # we need to do the following:
 
 # 1. Compute the flow on each route of the representative OD per episode
-# Efficiently dealing with large dataframes
-
-# 1. Partition parquet file
-pq_path_flow_paths <- here("r/waiting_time_aversion/data/flow_paths_partitioned")
-
-if (dir.exists(pq_path_flow_paths)) {
-  unlink(pq_path_flow_paths, recursive = TRUE, force = TRUE)
-}
-
-dir.create(pq_path_flow_paths, recursive = TRUE)
-
-data$flow_paths |> 
-  group_by(path) |> 
-  write_dataset(path = pq_path_flow_paths, format = "parquet")
-
-# 2. List partitioned parquet files
-tibble(
-  files = list.files(pq_path_flow_paths, recursive = TRUE),
-  size_MB = file.size(file.path(pq_path_flow_paths, files)) / 1024^2
-)
-
-# 3. Use dplyr with arrow
-flow_paths_pq <- open_dataset(pq_path_flow_paths)
-query <- flow_paths_pq |> 
+# (flow_paths is lazy: only the small result enters memory, with collect())
+query <- data$flow_paths |>
   mutate(
     waiting_time_sensitivity = as.numeric(waiting_time_sensitivity)
   ) |> 

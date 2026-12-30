@@ -80,7 +80,7 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("rational")
+data <- load_rq_data("rational", files = c("bm_rgap", "bm_rgap_by_od"))
 ```
 
 ```{r}

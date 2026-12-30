@@ -87,21 +87,45 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("scenario_validation")
+# lazy: big tables, opened with arrow without loading them into memory
+data <- load_rq_data("scenario_validation", lazy = "summary")
+```
+
+```{r}
+#| label: runs
+
+# Table with the parameters of each run: 1 row per run_id, so that we don't need 
+# to load the whole summary into memory just to know them.
+#
+# The next chunks take from this table:
+#   - seed:          to choose the representative seed
+#   - warm_up_time:  end of the warm-up of the network
+#   - end_time:      end of the departures
+#   - n_agents:      highest demand, for the range of the y-axis
+#   - network:       to find the network file, and get its highest speed limit
+runs <-data$summary |>
+  distinct(run_id, seed, n_agents, warm_up_time, end_time, network) |>
+  # Load only 1 row per run into memory
+  collect() |>
+  # arrow returns the rows in any order: sort them, so that the representative seed
+  # is always the same
+  arrange(as.numeric(seed), as.numeric(n_agents))
+
+runs
 ```
 
 ```{r}
 #| label: representative_seed
 
-representative_seed <- pick_representative_seeds(data$summary, n = 1)
+representative_seed <- pick_representative_seeds(runs, n = 1)
 ```
 
 ```{r}
 #| label: time_limits
 
 # Minutes of the simulation where the warm-up of the network ends and where departures end.
-warm_up_min <- unique(as.numeric(data$summary$warm_up_time)) / 60
-end_min     <- unique(as.numeric(data$summary$end_time)) / 60
+warm_up_min <- unique(as.numeric(runs$warm_up_time)) / 60
+end_min     <- unique(as.numeric(runs$end_time)) / 60
 ```
 
 ```{r}
@@ -123,13 +147,13 @@ end_min     <- unique(as.numeric(data$summary$end_time)) / 60
 # so they can be compared.
 
 # values: all the values of the attribute shown in the plot, e.g. seed_and_median$running
-min_count_y_max <- 0.025 * max(as.numeric(data$summary$n_agents))
+min_count_y_max <- 0.025 * max(as.numeric(runs$n_agents))
 count_y_max <- function(values) max(values, min_count_y_max)
 
 # Highest speed limit of the network (m/s)
 network_file <- list.files(
   here("sumo", "net"),
-  pattern = paste0("^", unique(data$summary$network), "\\.xml$"),
+  pattern = paste0("^", unique(runs$network), "\\.xml$"),
   recursive = TRUE, full.names = TRUE
 )
 speed_limits <- read_xml(network_file) |>
@@ -151,18 +175,26 @@ speed_y_max <- max(speed_limits)
 #   Input (summary):  1 row per run_id x episode x second
 #   1. by run_id:     keep the first and the last episode
 #                     -> 1 row per run_id x first/last episode x second
+#
+# arrow doesn't support min() and max() inside filter(), so it is done in two steps:
+#   1. first_last_episodes: first and last episode of each run
+#   2. summary_first_last:  join it to summary, and keep only those episodes
+first_last_episodes <- data$summary |>
+  group_by(run_id) |>
+  summarise(first_episode = min(episode), last_episode = max(episode))
+
 summary_first_last <- data$summary |>
-  filter(episode == min(episode) | episode == max(episode), .by = run_id) |>
+  inner_join(first_last_episodes, by = "run_id") |>
+  filter(episode == first_episode | episode == last_episode) |>
+  # Load only the filtered rows into memory
+  collect() |>
+  filter(time < as.numeric(end_time)) |>
   mutate(
     episode_label = if_else(
-      episode == min(episode),
+      episode == first_episode,
       "First episode (random routes)",
       "Last episode (learned routes)"
     ),
-    .by = run_id
-  ) |>
-  filter(time < as.numeric(end_time)) |>
-  mutate(
     congestion_regime = make_congestion_regime(n_agents),
     # SUMO writes -1 when there are no vehicles in the network
     # The NA values will be skipped in the minute average

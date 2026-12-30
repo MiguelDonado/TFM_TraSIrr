@@ -96,7 +96,13 @@ file.remove(paths[file.exists(paths)])
 ```{r}
 #| label: data
 
-data <- load_rq_data("learning_rate")
+# files: only the tables used in this script
+# lazy:  big tables, opened with arrow without loading them into memory
+data <- load_rq_data(
+  "learning_rate",
+  files = c("bm_rgap", "od_routes", "flow_paths", "bm_results"),
+  lazy  = c("flow_paths", "bm_results")
+)
 ```
 
 ```{r}
@@ -457,8 +463,27 @@ n_alternatives_od <- data$od_routes |>
 #   1. by run_id:                        keep the final episode
 #   2. by run_id, origin, dest and path: sum the flow over time intervals
 #                                        -> 1 row per run_id x OD x path
-data$flow_paths
-final_flows <- final_path_flows(data$flow_paths, c("seed", "learning_rate", "n_agents"))
+#
+# arrow doesn't support max() inside filter(), so the final episode is kept in two steps:
+#   1. last_episodes_flows: last episode of each run
+#   2. final_flow_paths:    join it to flow_paths, and keep only that episode
+last_episodes_flows <- data$flow_paths |>
+  group_by(run_id) |>
+  summarise(last_episode = max(episode))
+
+final_flow_paths <- data$flow_paths |>
+  # Select before the join, so that the join needs less memory
+  select(run_id, seed, learning_rate, n_agents, origin, destination, path, episode, count) |>
+  inner_join(last_episodes_flows, by = "run_id") |>
+  filter(episode == last_episode) |>
+  select(-last_episode) |>
+  # Load only the filtered rows into memory
+  collect() |>
+  # arrow returns the rows in any order: sort them, so that the permutation test
+  # always gives the same p-value
+  arrange(n_agents, seed, learning_rate, origin, destination, path)
+
+final_flows <- final_path_flows(final_flow_paths, c("seed", "learning_rate", "n_agents"))
 ```
 
 ```{r}
@@ -667,6 +692,34 @@ spearman_spread_table |>
 ```
 
 ```{r}
+#| label: final_bm_results
+
+# Rows of bm_results in the final episode of each run. Quant5 and quant6 need them.
+#
+# Grouping:
+#   Input (bm_results):               1 row per run_id x episode x agent x route
+#   1. last_episodes:                 last episode of each run -> 1 row per run_id
+#   2. final_bm_results:              join it to bm_results, and keep only that episode
+#                                     -> 1 row per run_id x agent x route
+last_episodes <- data$bm_results |>
+  group_by(run_id) |>
+  summarise(last_episode = max(episode)) |>
+  collect()
+
+final_bm_results <- data$bm_results |>
+  # Select before the join, so that the join needs less memory
+  select(run_id, seed, learning_rate, n_agents, agent_id, route_id, episode, p) |>
+  inner_join(last_episodes, by = "run_id") |>
+  filter(episode == last_episode) |>
+  select(-last_episode) |>
+  # Load only the filtered rows into memory
+  collect() |>
+  # arrow returns the rows in any order: sort them, so that the permutation tests
+  # always give the same p-value
+  arrange(n_agents, seed, learning_rate, agent_id, route_id)
+```
+
+```{r}
 #| label: final_routes
 
 # Route each agent ends up on: its highest-probability route in the final
@@ -675,13 +728,10 @@ spearman_spread_table |>
 # updates) is not counted as committed until it settles on the final one.
 #
 # Grouping:
-#   Input (bm_results):               1 row per run_id x episode x agent x route
-#   1. by run_id:                     keep the final episode
-#   2. by run_id and agent_id:        keep the route with the highest p
+#   Input (final_bm_results):         1 row per run_id x agent x route
+#   1. by run_id and agent_id:        keep the route with the highest p
 #                                     -> 1 row per run_id x agent
-data$bm_results
-final_routes <- data$bm_results |>
-  filter(episode == max(episode), .by = run_id) |>
+final_routes <- final_bm_results |>
   slice_max(p, n = 1, with_ties = FALSE, by = c(run_id, agent_id)) |>
   select(run_id, agent_id, route_id)
 
@@ -689,14 +739,12 @@ final_routes
 ```
 
 ```{r}
-#| label: commitment_agents
+#| label: last_episodes_below
 
-# Definition:
-# Commitment episode of each agent: first episode from which the p of its final
-# route is >= 0.9 and stays >= 0.9 until the end of the run.
-
-# Agents whose p is still < 0.9 in the final episode never commit: they get the
-# run's last episode (committed = FALSE).
+# Last episode in which the p of each agent's final route is still < 0.9.
+#
+# It is done by arrow, because it uses all the episodes of all the runs. 
+# Only the result (1 row per run and agent) is loaded into memory.
 # Agents with a single route (p = 1 from episode 1) are never below 0.9, so the
 # filter drops them: they have no route choice to commit to, and keeping them
 # would pull the medians down without saying anything about learning.
@@ -707,29 +755,53 @@ final_routes
 #   1. join final_routes:        keep only each agent's final route
 #                                -> 1 row per run_id x episode x agent
 
-#   2. by run_id:                last episode of the run
+#   2. filter p < 0.9:           keep the episodes below the threshold
 
-#   3. filter p < 0.9:           keep the episodes below the threshold
-
-#   4. by run_id and agent_id:   last episode below the threshold + 1
-#                                (the run's last episode if never committed)
+#   3. by run_id and agent_id:   last episode below the threshold
 #                                -> 1 row per run_id x agent
 commitment_threshold <- 0.9
 
-commitment_agents <- data$bm_results |>
+last_episodes_below <- data$bm_results |>
   select(run_id, seed, learning_rate, n_agents, agent_id, route_id, episode, p) |>
+  # Same integer type as in final_routes, otherwise arrow can't join them
+  mutate(route_id = as.integer(route_id)) |>
   inner_join(final_routes, by = c("run_id", "agent_id", "route_id")) |>
-  mutate(last_episode = max(episode), .by = run_id) |>
   filter(p < commitment_threshold) |>
-  summarise(
-    last_episode       = first(last_episode),
-    commitment_episode = max(episode) + 1,
+  group_by(run_id, seed, learning_rate, n_agents, agent_id) |>
+  summarise(last_episode_below = max(episode)) |>
+  ungroup() |>
+  # Load only 1 row per run and agent into memory
+  collect() |>
+  # arrow returns the rows in any order: sort them, so that the permutation test
+  # always gives the same p-value
+  arrange(n_agents, seed, learning_rate, agent_id)
+
+last_episodes_below
+```
+
+```{r}
+#| label: commitment_agents
+
+# Definition:
+# Commitment episode of each agent: first episode from which the p of its final
+# route is >= 0.9 and stays >= 0.9 until the end of the run, i.e. the episode after
+# the last one below 0.9.
+
+# Agents whose p is still < 0.9 in the final episode never commit: they get the
+# run's last episode (committed = FALSE).
+#
+# Grouping:
+#   Input (last_episodes_below):  1 row per run_id x agent
+#   1. join last_episodes:        add the last episode of the run
+#   2. add commitment_episode     -> 1 row per run_id x agent
+commitment_agents <- last_episodes_below |>
+  inner_join(last_episodes, by = "run_id") |>
+  mutate(
     # Still below 0.9 in the final episode -> never committed
-    committed          = max(episode) < last_episode,
-    .by = c(run_id, seed, learning_rate, n_agents, agent_id)
-  ) |>
-  # Never committed: last episode instead of last episode + 1
-  mutate(commitment_episode = if_else(committed, commitment_episode, last_episode))
+    committed          = last_episode_below < last_episode,
+    # Never committed: last episode instead of last episode + 1
+    commitment_episode = if_else(committed, last_episode_below + 1, last_episode)
+  )
 
 commitment_agents
 ```
@@ -921,14 +993,12 @@ spearman_commitment_table |>
 # would raise the share by the same amount at every learning rate.
 #
 # Grouping:
-#   Input (bm_results):          1 row per run_id x episode x agent x route
-#   1. by run_id:                keep the final episode
-#   2. by run_id and agent_id:   number of routes of the agent
+#   Input (final_bm_results):    1 row per run_id x agent x route
+#   1. by run_id and agent_id:   number of routes of the agent
 #                                -> 1 row per run_id x agent
-#   3. filter n_routes > 1:      drop single-route agents
-#   4. join final_routes:        is the final route route 0?
-free_flow_shortest_agents <- data$bm_results |>
-  filter(episode == max(episode), .by = run_id) |>
+#   2. filter n_routes > 1:      drop single-route agents
+#   3. join final_routes:        is the final route route 0?
+free_flow_shortest_agents <- final_bm_results |>
   summarise(
     n_routes = n_distinct(route_id),
     .by = c(run_id, seed, learning_rate, n_agents, agent_id)
