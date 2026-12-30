@@ -100,3 +100,21 @@ these rules:
       \item The queries filter by the partition column. Otherwise, no folder can be skipped.
     \end{enumerate}
 \end{itemize}
+
+\section{Scalability: joining the data of all the runs in Python}
+\label{sec:scalability-python}
+
+Before the analysis in R, a Python script reads the results of all the runs of a study from MLflow, and
+joins them into parquet files (one per type of result, e.g.\ the R-gap).
+
+\paragraph{Before.} The data of each run was loaded into a pandas DataFrame. Once all of them were in
+memory, they were concatenated and written to the parquet file. Therefore, the memory needed grew with the
+number of runs.
+
+\paragraph{Now.} The parquet file is kept open, and the runs are processed one by one:
+\begin{enumerate}
+  \item Read the data of one run.
+  \item Write it to the open parquet file.
+  \item Free it from memory, and repeat with the next run.
+\end{enumerate}
+The file is closed after the last run. In this way, \textbf{only the data of one run is in memory at a time}.
