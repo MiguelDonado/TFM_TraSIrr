@@ -275,7 +275,7 @@ DUE_DATA_DIR = DATA_DIR / "DUE"
 # Dir that stores generic files used on DUE convergence checks
 DUE_DATA_generic = DUE_DATA_DIR / "generic"
 
-# XML File defining the Cartesian product of time intervals, and OD pairs
+# XML File defining the combinations of time intervals and OD pairs with demand,
 # used to compute their time_dependent shortest path by TDSP
 TRIPS_TDSP = DUE_DATA_generic / "trips.xml"
 

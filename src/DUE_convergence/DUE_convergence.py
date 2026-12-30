@@ -9,7 +9,7 @@ Shared prerequisites (generated first)
 - Free-flow travel times per edge (imputation fallback for the TDSP link cost table)
 - Time intervals table
 - Demand ODT table (agents per OD per time interval)
-- TDSP trips file (all OD × time interval combinations)
+- TDSP trips file (OD × time interval combinations with demand)
 
 R-gap pipeline (applied to both algorithms)
 --------------------------------------------
@@ -106,7 +106,7 @@ def _generate_generic_files_due_convergence():
     generate_free_flow_tt_links()
     generate_time_intervals_table()
     generate_demand_odt()
-    ## XML
+    ## XML (it reads the demand table, so it has to be generated after it)
     generate_trips_odt_file()
 
 

@@ -31,7 +31,7 @@ Pipeline (orchestrated by run_tdsp_pipeline)
 
 6. TDSP computation    — call duarouter once per episode (it implements a time-dependent
                          shortest path algorithm) to find the time dependent shortest
-                         path for every OD × departure interval combination.
+                         path for every OD × departure interval combination with demand.
 
 7. Cost extraction     — parse duarouter output into the cost_min_paths_odt_k
                          table consumed by rgap.py.
@@ -247,7 +247,7 @@ def compute_time_dependent_shortest_paths(
     weights_dir, shortest_path_dir
 ):
     """
-    This function computes the time dependent shortest path for all od and for all t
+    This function computes the time dependent shortest path for all od and t with demand
 
     It runs one duarouter process per episode, and up to config.n_threads of them at
     the same time. The episodes are independent:
