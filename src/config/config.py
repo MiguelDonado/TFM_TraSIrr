@@ -192,7 +192,7 @@ class Config:
     run_duaIterate: bool = True
     # Only used if run_duaIterate is True
     duaIterate_max_iterations: int = 10
-    duaIterate_step_length: float = 0.1
+    duaIterate_step_length: float = 1
     study: str = ""
     promote: bool = False
     episodes_gui: set[int] = field(default_factory=lambda: {})
