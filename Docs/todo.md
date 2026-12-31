@@ -1,4 +1,3 @@
-- Write why using different shortest path algorithms may lead to different results when used for time dependent shortest paths.
 - Ask Mari Paz about the Luxemburgo demand generation. It seems they prefer to generate demand from demographic plus model and then validate with small sample real fcd, than to directly extrapolate from fcd.
 - Seguir debug una ejecucion
 Future:

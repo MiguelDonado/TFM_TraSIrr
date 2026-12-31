@@ -223,3 +223,102 @@ computed per episode decreases from 52\,890 (645 OD pairs $\times$ 82 time inter
 duaIterate is only a benchmark. Therefore, it is skipped in the studies that do not use it
 (\texttt{run\_duaIterate: false} in the YAML file). Previously, it was limited to 1 iteration in those studies,
 because we were not sure whether skipping it could break another part of the simulation.
+
+\subsection{Step length of duaIterate}
+\label{sec:speeding-up-step-length}
+
+The step length is how often SUMO updates the state of the vehicles (e.g.\ position and speed). BM already used
+1~s (SUMO's default), but duaIterate used 0.1~s, because in the past we noticed something strange in its travel
+times with 1~s. \textbf{Now both use 1~s}, for two reasons:
+\begin{itemize}
+  \item \textbf{Speed:} each iteration of duaIterate is about 4 times faster.
+  \item \textbf{Fair comparison:} the step length also affects the travel times, so BM and duaIterate have to use
+    the same one.
+\end{itemize}
+In a test in Sioux Falls, the R-gap of duaIterate remained similar (close to 0) with both step lengths.
+
+\paragraph{Why it affects the travel times.} Mainly because of the \textbf{random braking} of the drivers. In each
+step, SUMO samples how much each driver slows down, and the driver keeps that value until the next step:
+\begin{itemize}
+  \item \textbf{With 1~s:} there is 1 sample per second. Each perturbation lasts a whole second.
+  \item \textbf{With 0.1~s:} there are 10 samples per second. Each perturbation lasts only 0.1~s.
+\end{itemize}
+The idea is the same as in the law of large numbers: the more samples, the closer their mean is to the expected
+value. Therefore, with 0.1~s \textbf{the noise cancels out}, the traffic is smoother and the travel times are lower.
+
+\section{Scalability: rejected ideas to speed up a simulation}
+\label{sec:rejected-ideas}
+
+This section describes the ideas that we considered to make a simulation faster, but decided not to use.
+
+\subsection{Another routing algorithm for the time-dependent shortest paths}
+\label{sec:rejected-algorithms}
+
+\paragraph{Idea.} \texttt{duarouter} uses Dijkstra by default, which is the slowest of its shortest path
+algorithms. The idea was to use a faster one (\texttt{-{}-routing-algorithm}), such as A* or CH.
+
+\paragraph{Problem.} With constant link costs, all the algorithms should find the same shortest-paths.
+However, with \textbf{time-dependent} link costs, as in our case, the shortest-paths they find may differ.
+
+\begin{itemize}
+  \item \textbf{Dijkstra (default):} it considers as the cost of a link the cost of the \textbf{time interval in
+    which it is reached}. It does not use any estimate.
+  \item \textbf{A*:} it works like Dijkstra, but it adds an \textbf{estimate of the remaining cost} to the
+    destination, to explore the network more intelligently. In principle, this should not change the shortest
+    path, but in our test it changed some of them (Table~\ref{tab:rejected-algorithms-test}).
+  \item \textbf{Contraction Hierarchies (CH):} before searching, it simplifies the network by adding
+    \emph{shortcuts}, i.e.\ artificial links that replace a sequence of links.
+    The problem is that the cost of a shortcut is computed using \textbf{fixed link costs}. Therefore, instead of
+    considering the time dependence, it uses the link costs of a single interval for the whole trip.
+\end{itemize}
+
+\paragraph{Test.} We compared the algorithms on 2 episodes of a run of the Luxembourg network, with time intervals
+of 30~s. In each episode, the shortest paths of all the combinations of OD pair and time interval were computed
+(52\,890).
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrr}
+    \toprule
+    Algorithm & Time per episode (s) & Different paths & Mean cost difference (s) \\
+    \midrule
+    Dijkstra & 3.4--3.5 & -- & -- \\
+    A* & 3.1--3.2 & 0.7\% & 0.004 \\
+    CH (default period, 1~hour) & 2.2 & 64\% & 39--53 \\
+    CH (period of 30~s) & 2.9 & 62\% & 21--27 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparison of the routing algorithms. The differences are with respect to Dijkstra.}
+  \label{tab:rejected-algorithms-test}
+\end{table}
+
+\paragraph{Decision.} \textbf{We keep Dijkstra.} The R-gap compares the cost of the paths used with the cost of the
+time-dependent shortest path. If the latter is not correct, the R-gap is not correct either. Besides, changing the
+algorithm does not save much time. The big saving came from computing only the shortest paths with demand
+(Section~\ref{sec:speeding-up-only-demand}).
+
+\subsection{Reducing the output of SUMO}
+\label{sec:rejected-sumo-output}
+
+\paragraph{Idea.} To reduce what SUMO prints and the files it writes in each episode.
+
+\paragraph{Test.} We measured one episode of the Luxembourg network (median of 3 repetitions).
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lr}
+    \toprule
+    Output & SUMO time (s) \\
+    \midrule
+    Current & 5.51 \\
+    Nothing printed & 5.49 \\
+    Without the summary file & 5.26 \\
+    Only the tripinfo file, nothing printed & 4.83 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Time of one episode in SUMO, depending on its output.}
+  \label{tab:rejected-sumo-output}
+\end{table}
+
+\paragraph{Decision.} \textbf{We keep the current output.} Printing takes almost no time, and all the files that are
+generated (tripinfo, vehroute, edgedata, summary and statistics) are used.
